@@ -91,7 +91,7 @@ function saranIrigasi(v) {
   return { aksi: 'SESUAI JADWAL', pct, alasan: 'Siram seperti biasa.', kotak: 'bg-white/10 border-white/30' };
 }
 
-export default function PanelUtama({ v17, arahAngin, anginKmh, hujanKini, stasiunLain, onPilihStasiun }) {
+export default function PanelUtama({ v17, arahAngin, anginKmh, catatanAngin, hujanKini, stasiunLain, onPilihStasiun }) {
   const [bantuan, setBantuan] = useState(false);
   const ada = Boolean(v17?.tersedia) && v17.p_hujan !== null && v17.p_hujan !== undefined;
   const basi = ada && !(v17.usia_menit !== null && v17.usia_menit <= BATAS_BASI_MENIT);
@@ -196,7 +196,12 @@ export default function PanelUtama({ v17, arahAngin, anginKmh, hujanKini, stasiu
 
           <div className="text-xs sm:text-sm font-medium text-white/90 leading-relaxed space-y-0.5">
             <div>
-              <span className="text-white/70">Saat ini (terukur) · </span>Angin: <strong className="text-white">{arahAngin}, {anginKmh.toFixed(0)} km/jam</strong>
+              <span className="text-white/70">Saat ini (terukur) · </span>Angin:{' '}
+              {catatanAngin ? (
+                <strong className="text-amber-100" title={catatanAngin}>sensor kecepatan bermasalah (data tidak dipakai)</strong>
+              ) : (
+                <strong className="text-white">{arahAngin}, {anginKmh.toFixed(0)} km/jam</strong>
+              )}
             </div>
             <div>
               Hujan: <strong className="text-white">{hujanKini.toFixed(1)} mm</strong> dalam 15 menit terakhir
@@ -299,7 +304,10 @@ export default function PanelUtama({ v17, arahAngin, anginKmh, hujanKini, stasiu
         <div className="text-[11px] font-medium text-white/75">
           Data alat pukul {t0 ? jamWib(t0) : '–'} WIB ({Math.round(v17.usia_menit ?? 0)} menit lalu)
           {aktif && v17.qc ? ' · sebagian sensor sedang bermasalah, prakiraan memakai sensor yang tersedia' : ''} · Smart Weather
-          Station Multi-Fuzzy v{v17.versi || '1.7'}
+          Station Multi-Fuzzy{' '}
+          {String(v17.versi || '1.7').endsWith('-server')
+            ? `v${String(v17.versi).replace('-server', '')} (dihitung di server dari data sensor)`
+            : `v${v17.versi || '1.7'} (dihitung di alat)`}
         </div>
       )}
     </div>

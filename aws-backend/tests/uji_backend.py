@@ -5,6 +5,7 @@ from datetime import timedelta
 DB = "postgresql://postgres@/aws_dipatiukur?host=/tmp/pg&port=5433"
 os.environ["DATABASE_URL"] = DB
 os.environ["STASIUN_UTAMA"] = "dipatiukur"  # uji multi-stasiun: logger lama di stasiun utama
+os.environ["V17_SERVER"] = "0"  # mesin v1.7 server diuji terpisah (uji_v17_server.py)
 PSQL = ["/usr/lib/postgresql/16/bin/psql", "-h", "/tmp/pg", "-p", "5433", "-U", "postgres", "-q"]
 subprocess.run(PSQL + ["-c", "drop database if exists aws_dipatiukur"], check=True)
 subprocess.run(PSQL + ["-c", "create database aws_dipatiukur"], check=True)

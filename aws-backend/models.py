@@ -67,6 +67,8 @@ class SensorLog(Base):
     # v2 (integrasi v1.7): stasiun asal & hembusan angin maksimum (opsional)
     station = Column(String(40), default="dipatiukur", index=True, nullable=False)
     gust = Column(Float, nullable=True)         # RK100-02 hembusan maks. (m/s) - dikirim ESP32 v1.7
+    # v2.4: status sensor saat baris dicatat (bit: 1=suhu/RH/tekanan 2=angin 4=arah 8=hujan 16=radiasi; 31=semua baik)
+    sensor_ok = Column(Integer, nullable=True)
 
 
 class V17Log(Base):

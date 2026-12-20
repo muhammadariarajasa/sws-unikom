@@ -891,6 +891,8 @@ export default function App() {
   const [daftarStasiun, setDaftarStasiun] = useState([]);
   const [v17, setV17] = useState(null);
   const [tekananRata24, setTekananRata24] = useState(null);
+  const [hijriah, setHijriah] = useState(null);       // v2.4: tanggal Hijriah resmi Kemenag (null = tidak ditampilkan)
+  const [catatanSensor, setCatatanSensor] = useState({}); // v2.4: catatan kerusakan sensor dari server
 
   // Kontrol Simulasi (Hanya dapat diubah saat currentUser?.role === 'dev')
   const [userMode, setUserMode] = useState('normal'); // 'normal' | 'petani'
@@ -1035,6 +1037,7 @@ export default function App() {
               timeoutSeconds: payload.offline_timeout_seconds ?? 60,
               source: payload.source || 'RS485_OFFLINE_NO_DATA'
             });
+            setCatatanSensor(payload.catatan_sensor && typeof payload.catatan_sensor === 'object' ? payload.catatan_sensor : {});
             if (typeof payload.stasiun === 'string' && payload.stasiun) {
               setNamaStasiun(payload.stasiun);
             }
@@ -1111,6 +1114,22 @@ export default function App() {
       clearInterval(t2);
     };
   }, [namaStasiun]);
+
+  // v2.4: tanggal Hijriah dari tabel resmi Kemenag di server; gagal/di luar tabel -> tidak ditampilkan
+  useEffect(() => {
+    let batal = false;
+    const muat = () =>
+      fetch(`${API_BASE}/api/hijriah`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((j) => !batal && setHijriah(j && j.tersedia ? j : null))
+        .catch(() => !batal && setHijriah(null));
+    muat();
+    const t = setInterval(muat, 30 * 60 * 1000);
+    return () => {
+      batal = true;
+      clearInterval(t);
+    };
+  }, []);
 
   // Auto-dismiss notifikasi toast login/register setelah 4.5 detik
   useEffect(() => {
@@ -1947,6 +1966,7 @@ export default function App() {
   const theme = getWeatherTheme(data);
   const decision = evaluateUniversalDecision(data, effectiveUserMode);
   const windKmh = data.windSpeed * 3.6;
+  const anginRusak = Boolean(catatanSensor && catatanSensor.wind);
   const windCard = getCardinal(data.windDir);
   const rainTips = Math.round(data.rain / 0.2);
 
@@ -1969,13 +1989,13 @@ export default function App() {
     {
       model: 'RK100-02',
       label: 'Angin',
-      numVal: windKmh,
+      numVal: anginRusak ? null : windKmh,
       decimals: 1,
-      textVal: null,
-      unit: 'km/j',
-      badge: windKmh < 15 ? 'Tenang' : windKmh < 30 ? 'Sedang' : 'Kencang',
-      status: windKmh < 15 ? 'safe' : windKmh < 30 ? 'warn' : 'danger',
-      pct: Math.min(100, (windKmh / 45) * 100),
+      textVal: anginRusak ? 'Tidak ada data' : null,
+      unit: anginRusak ? '' : 'km/j',
+      badge: anginRusak ? 'Periksa kabel' : windKmh < 15 ? 'Tenang' : windKmh < 30 ? 'Sedang' : 'Kencang',
+      status: anginRusak ? 'danger' : windKmh < 15 ? 'safe' : windKmh < 30 ? 'warn' : 'danger',
+      pct: anginRusak ? 0 : Math.min(100, (windKmh / 45) * 100),
       Icon: Wind
     },
     {
@@ -2128,9 +2148,16 @@ export default function App() {
                 <span className="text-xs font-semibold text-white/80">WIB</span>
               </div>
 
-              <div className="flex items-baseline gap-1.5">
-                <span className="text-lg sm:text-xl font-semibold">{dateDay}</span>
-                <span className="text-xs text-white/80">{dateYear}</span>
+              <div className="flex flex-col leading-tight">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-lg sm:text-xl font-semibold">{dateDay}</span>
+                  <span className="text-xs text-white/80">{dateYear}</span>
+                </div>
+                {hijriah && (
+                  <span className="text-[11px] font-semibold text-white/85" title={`Sumber: ${hijriah.sumber}`}>
+                    {hijriah.teks}
+                  </span>
+                )}
               </div>
             </div>
           </div>
@@ -2294,6 +2321,7 @@ export default function App() {
           <div className="flex items-baseline gap-1">
             <span className="text-base font-semibold">{dateDay}</span>
             <span className="text-[11px] text-white/80">{dateYear}</span>
+            {hijriah && <span className="text-[11px] font-semibold text-white/85">• {hijriah.teks}</span>}
           </div>
         </div>
 
@@ -2421,6 +2449,7 @@ export default function App() {
             v17={v17}
             arahAngin={windCard.full}
             anginKmh={windKmh}
+            catatanAngin={catatanSensor && catatanSensor.wind}
             hujanKini={data.rain}
             stasiunLain={
               v17 && !v17.tersedia
@@ -2693,7 +2722,7 @@ export default function App() {
       {/* ==================== v2: RIWAYAT SEMUA SENSOR DI HALAMAN UTAMA ====================
           (menggantikan gelombang suhu 3-jam lama agar tidak ada dua grafik suhu yang membingungkan) */}
       <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-10 pt-6 pb-16 z-10 relative">
-        <RiwayatBeranda apiBase={API_BASE} stasiun={namaStasiun} />
+        <RiwayatBeranda apiBase={API_BASE} stasiun={namaStasiun} catatanSensor={catatanSensor} />
       </div>
 
       {/* ==================== ANIMASI NOTIFIKASI LOGIN & REGISTER BERHASIL (POJOK KANAN BAWAH) ==================== */}

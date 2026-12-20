@@ -10,15 +10,16 @@ import bcrypt
 from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import or_, text
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 
-from database import Base, engine, get_db
+from database import Base, SessionLocal, engine, get_db
 from models import User, SensorLog, PasswordResetOTP, V17Log, now_wib
 from fuzzy_engine import compute_weather_fuzzy
 from auth import (buat_token, pengguna_wajib, wajib_peran, pastikan_diri_sendiri, cek_batas_login,
                   catat_gagal_login, reset_gagal_login, JWT_SECRET_LEMAH)
 import data_api
+import v17_server
 from data_api import STASIUN_UTAMA
 STASIUN_LAB = (os.getenv("STASIUN_LAB") or "lab-dipatiukur").strip().lower()[:40]
 
@@ -186,6 +187,7 @@ def on_startup():
                 conn.execute(text(f"ALTER TABLE sensor_logs ADD COLUMN IF NOT EXISTS station VARCHAR(40) "
                                   f"NOT NULL DEFAULT '{STASIUN_UTAMA}'"))
                 conn.execute(text("ALTER TABLE sensor_logs ADD COLUMN IF NOT EXISTS gust DOUBLE PRECISION"))
+                conn.execute(text("ALTER TABLE sensor_logs ADD COLUMN IF NOT EXISTS sensor_ok INTEGER"))
                 # Data uji lab sebelum alat dipindah ke lapangan: beri label stasiun tersendiri agar tidak
                 # tercampur dengan data lapangan (riwayat, CSV, pelatihan ulang). Aman dijalankan berulang.
                 tgl_pindah = (os.getenv("TANGGAL_PINDAH_LAPANGAN") or "").strip()
@@ -232,6 +234,67 @@ def on_startup():
             print(f"[SECURITY] {migrated} password lama berhasil dimigrasi ke hash bcrypt.")
     except Exception as exc:
         print(f"[INFO] PostgreSQL belum aktif ({exc}). Server tetap berjalan.")
+    _mulai_v17_server()
+
+
+# ============================================================================
+# v2.4: SISTEM KECERDASAN v1.7 DIJALANKAN DI SERVER (bila ESP32 belum memakai firmware v1.7)
+# ============================================================================
+V17_LAYANAN = None
+
+
+def _mulai_v17_server():
+    global V17_LAYANAN
+    if (os.getenv("V17_SERVER", "1").strip() == "0") or V17_LAYANAN is not None:
+        return
+    sejak = None
+    tgl = (os.getenv("V17_ISI_MUNDUR_SEJAK") or os.getenv("TANGGAL_PINDAH_LAPANGAN") or "").strip()
+    if tgl:
+        try:
+            sejak = datetime.strptime(tgl, "%Y-%m-%d %H:%M" if " " in tgl else "%Y-%m-%d")
+        except ValueError:
+            sejak = None
+    if sejak is None:
+        sejak = now_wib() - timedelta(days=7)
+    V17_LAYANAN = v17_server.LayananV17(SessionLocal, SensorLog, data_api.V17Log, STASIUN_UTAMA,
+                                        isi_mundur_sejak=sejak)
+    V17_LAYANAN.mulai()
+    print(f"[V17-SERVER] dimulai untuk stasiun '{STASIUN_UTAMA}' (isi mundur sejak {sejak:%Y-%m-%d %H:%M}).")
+
+
+@app.get("/api/hijriah")
+def tanggal_hijriah(tanggal: Optional[str] = Query(None, description="YYYY-MM-DD; kosong = hari ini (WIB)")):
+    """Tanggal Hijriah menurut tabel resmi Kalender Hijriah Indonesia (Kemenag) di kalender_hijriah.json.
+    Di luar rentang tabel -> tersedia=false (dasbor tidak menampilkan apa pun, tidak menebak)."""
+    import json as _json
+    from datetime import date as _date
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "kalender_hijriah.json"), encoding="utf-8") as fh:
+            kal = _json.load(fh)
+        hari = _date.fromisoformat(tanggal) if tanggal else now_wib().date()
+        if hari > _date.fromisoformat(kal["berlaku_sampai"]):
+            return {"tersedia": False, "alasan": "di luar rentang kalender resmi yang tersimpan"}
+        cocok = None
+        for b in kal["awal_bulan"]:
+            if _date.fromisoformat(b["tanggal"]) <= hari:
+                cocok = b
+        if cocok is None:
+            return {"tersedia": False, "alasan": "di luar rentang kalender resmi yang tersimpan"}
+        hari_ke = (hari - _date.fromisoformat(cocok["tanggal"])).days + 1
+        if hari_ke > 30:
+            return {"tersedia": False, "alasan": "tabel kalender tidak lengkap"}
+        return {"tersedia": True, "tanggal_masehi": hari.isoformat(), "hari": hari_ke, "bulan": cocok["bulan"],
+                "tahun": cocok["tahun"], "teks": f"{hari_ke} {cocok['bulan']} {cocok['tahun']} H", "sumber": kal["sumber"]}
+    except Exception as e:  # noqa: BLE001
+        return {"tersedia": False, "alasan": f"kalender tidak dapat dibaca ({type(e).__name__})"}
+
+
+@app.get("/api/v17/server")
+def status_v17_server():
+    """Status mesin v1.7 di server (pemanasan / berjalan / galat) - tanpa data rahasia."""
+    if V17_LAYANAN is None:
+        return {"aktif": False, "pesan": "dimatikan (V17_SERVER=0)" if os.getenv("V17_SERVER", "1") == "0" else "belum mulai"}
+    return {"stasiun": V17_LAYANAN.stasiun, "versi": v17_server.VERSI, **V17_LAYANAN.status}
 
 
 # ============================================================================
@@ -1019,6 +1082,7 @@ def _save_sensor_reading(
         recorded_at=current_wib,
         station=station,
         gust=gust,
+        sensor_ok=(1 if ok_thp else 0) | (2 if ok_wind else 0) | (4 if ok_dir else 0) | (8 if ok_rain else 0) | (16 if ok_solar else 0),
     )
     db.add(row)
     db.commit()
@@ -1171,6 +1235,41 @@ def dev_inject_single_sensor(payload: DevInjectRequest, db: Session = Depends(ge
 # ============================================================================
 # ENDPOINT DATA LOGGER RS485 LIVE & LOGIKA FUZZY
 # ============================================================================
+_CEK_ANGIN = {}
+
+
+def cek_sensor_angin(db: Session, st: str, kini: datetime) -> Optional[str]:
+    """Kecepatan angin 0,0 terus-menerus sementara matahari bersinar = sensor/kabel angin hampir pasti rusak.
+    Anemometer mangkuk (RK100-02) di lahan terbuka tidak mungkin diam total selama >= 1 jam siang hari
+    bersinar matahari (>= 300 W/m2, ada konveksi). Hasil disimpan 5 menit."""
+    kunci = st
+    if kunci in _CEK_ANGIN and (kini - _CEK_ANGIN[kunci][0]).total_seconds() < 300:
+        return _CEK_ANGIN[kunci][1]
+    hasil = None
+    try:
+        sejak = kini - timedelta(hours=24)
+        terakhir_bergerak = (db.query(func.max(SensorLog.recorded_at))
+                             .filter(SensorLog.station == st, SensorLog.wind_speed > 0.05,
+                                     SensorLog.recorded_at > kini - timedelta(days=60)).scalar())
+        mulai = max(sejak, terakhir_bergerak) if terakhir_bergerak else sejak
+        siang = (db.query(func.count(SensorLog.id))
+                 .filter(SensorLog.station == st, SensorLog.recorded_at > mulai, SensorLog.solar >= 300).scalar()) or 0
+        total = (db.query(func.count(SensorLog.id))
+                 .filter(SensorLog.station == st, SensorLog.recorded_at > mulai).scalar()) or 0
+        # >= 1 jam siang terang tanpa gerak sama sekali (pada ~30 detik/sampel = ~120 sampel; dibuat longgar: 60)
+        if total >= 60 and siang >= 60:
+            if terakhir_bergerak:
+                hasil = (f"Kecepatan angin 0 terus sejak {terakhir_bergerak:%d/%m %H:%M} WIB walau siang hari "
+                         f"terik. Sensor atau kabel angin kemungkinan rusak; periksa di lokasi.")
+            else:
+                hasil = ("Kecepatan angin selalu 0 dalam 24 jam terakhir walau siang hari terik. "
+                         "Sensor atau kabel angin kemungkinan rusak; periksa di lokasi.")
+    except Exception:
+        hasil = None
+    _CEK_ANGIN[kunci] = (kini, hasil)
+    return hasil
+
+
 @app.get("/api/weather/live")
 def get_live_weather(stasiun: Optional[str] = Query(None), db: Session = Depends(get_db)):
     """
@@ -1183,7 +1282,7 @@ def get_live_weather(stasiun: Optional[str] = Query(None), db: Session = Depends
     # dalam 24 jam terakhir menerima paket v1.7, atau stasiun selain logger utama.
     try:
         pakai_v17 = db.query(data_api.V17Log.id).filter(
-            data_api.V17Log.station == st,
+            data_api.V17Log.station == st, data_api.V17Log.versi != v17_server.VERSI,
             data_api.V17Log.recorded_at >= now_wib() - timedelta(hours=24)).first() is not None
     except Exception:
         pakai_v17 = False
@@ -1248,6 +1347,12 @@ def get_live_weather(stasiun: Optional[str] = Query(None), db: Session = Depends
             "rain": False,
             "solar": False,
         }
+    catatan_sensor = {}
+    if logger_active:
+        cek = cek_sensor_angin(db, st, current_wib)
+        if cek:
+            sensor_health["wind"] = False
+            catatan_sensor["wind"] = cek
     online_count = sum(1 for v in sensor_health.values() if v)
     sensors_online = online_count > 0
 
@@ -1267,6 +1372,7 @@ def get_live_weather(stasiun: Optional[str] = Query(None), db: Session = Depends
         "sensors_online": sensors_online,
         "online_count": online_count,
         "sensor_health": sensor_health,
+        "catatan_sensor": catatan_sensor,
         "last_seen_seconds": last_seen_seconds,
         "offline_timeout_seconds": batas_offline,
         "stasiun": st,

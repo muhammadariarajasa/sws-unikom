@@ -212,7 +212,7 @@ def _agregasi(sensor_rows: Iterable, v17_rows: Iterable, mulai: datetime, menit:
     def e(t: datetime) -> Dict[str, Any]:
         k = int((t - mulai).total_seconds() // lebar)
         if k not in ember:
-            ember[k] = {"n": 0, "temp": [], "hum": [], "press": [], "wind": [], "wmax": None, "ws": 0.0, "wc": 0.0,
+            ember[k] = {"n": 0, "temp": [], "hum": [], "press": [], "wind": [], "wmax": None, "ws": 0.0, "wc": 0.0, "ws0": 0.0, "wc0": 0.0,
                         "rain": 0.0, "solar": [], "p_hujan": [], "p_badai": [], "indeks": [], "faktor": [],
                         "status": None, "nv": 0}
         return ember[k]
@@ -229,6 +229,8 @@ def _agregasi(sensor_rows: Iterable, v17_rows: Iterable, mulai: datetime, menit:
             b["wmax"] = puncak if b["wmax"] is None else max(b["wmax"], puncak)
         if wd is not None and ws is not None and ws > 0.2:     # arah tak bermakna saat angin hampir nol
             b["ws"] += math.sin(math.radians(wd)); b["wc"] += math.cos(math.radians(wd))
+        if wd is not None:                                     # cadangan: semua bacaan baling-baling arah
+            b["ws0"] += math.sin(math.radians(wd)); b["wc0"] += math.cos(math.radians(wd))
         if rain is not None:
             if hujan_sblm is not None and rain > hujan_sblm:
                 naik = rain - hujan_sblm
@@ -251,6 +253,9 @@ def _agregasi(sensor_rows: Iterable, v17_rows: Iterable, mulai: datetime, menit:
         arah = None
         if b["ws"] or b["wc"]:
             arah = round((math.degrees(math.atan2(b["ws"], b["wc"])) + 360) % 360, 1)
+        elif b["ws0"] or b["wc0"]:
+            # angin terbaca 0 (tenang, atau sensor kecepatan rusak): pakai rata-rata arah baling-baling
+            arah = round((math.degrees(math.atan2(b["ws0"], b["wc0"])) + 360) % 360, 1)
         keluar.append({
             "waktu": (mulai + timedelta(seconds=k * lebar)).isoformat(timespec="minutes"),
             "n": b["n"],

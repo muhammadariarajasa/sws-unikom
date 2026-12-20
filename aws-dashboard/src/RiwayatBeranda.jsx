@@ -306,7 +306,7 @@ function Gelombang({ data, cfg, jam }) {
   );
 }
 
-export default function RiwayatBeranda({ apiBase, stasiun }) {
+export default function RiwayatBeranda({ apiBase, stasiun, catatanSensor }) {
   const [jam, setJam] = useState(24);
   const [pilih, setPilih] = useState('temp');
   const [riwayat, setRiwayat] = useState(null);
@@ -397,6 +397,11 @@ export default function RiwayatBeranda({ apiBase, stasiun }) {
         transition={{ duration: 0.25 }}
         className="glass-clear rounded-[28px] px-3 sm:px-6 pt-4 pb-2"
       >
+        {cfg.key === 'wind_speed' && catatanSensor?.wind && (
+          <div className="mb-2 rounded-2xl bg-amber-400/20 border border-amber-200/50 px-3 py-2 text-[12px] font-semibold text-amber-50">
+            {catatanSensor.wind} Angka 0 pada grafik ini bukan angin tenang.
+          </div>
+        )}
         <Gelombang data={data} cfg={cfg} jam={jam} />
       </motion.div>
 
@@ -414,7 +419,7 @@ export default function RiwayatBeranda({ apiBase, stasiun }) {
           <Download className="w-4 h-4" /> Unduh data (CSV)
         </a>
       </div>
-      <div className="text-[10px] text-white/55 text-right">Dasbor v2.3 · Smart Weather Station UNIKOM</div>
+      <div className="text-[10px] text-white/55 text-right">Dasbor v2.4 · Smart Weather Station UNIKOM</div>
     </section>
   );
 }
