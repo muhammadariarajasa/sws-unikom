@@ -1,0 +1,18 @@
+{
+  "name": "Smart Weather Station UNIKOM",
+  "short_name": "SWS UNIKOM",
+  "description": "Pantauan langsung cuaca terkini di UNIKOM Dipatiukur Bandung berbasis 5 sensor cuaca RS485 dan Logika Fuzzy.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/logo/UNIKOM.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

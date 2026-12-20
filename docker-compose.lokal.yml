@@ -1,0 +1,23 @@
+# ============================================================================
+# KHUSUS UJI DI PC SENDIRI (bukan untuk Coolify / server produksi)
+# Dipakai bersama docker-compose.yml oleh COBA_DI_PC_WINDOWS.bat / coba_di_pc.sh:
+#   docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml up -d --build
+# Dasbor : http://localhost:8080      Adminer (lihat isi database): http://localhost:8081
+# Login uji : dev / cobalokal123
+# ============================================================================
+services:
+  backend:
+    environment:
+      JWT_SECRET_KEY: "uji-lokal-bukan-rahasia-hanya-untuk-pc-sendiri-123456"
+      DEFAULT_DEV_PASSWORD: "cobalokal123"
+      IZINKAN_DATA_CONTOH: "1"
+      STASIUN_UTAMA: "wangunsari"     # beranda langsung menampilkan stasiun dengan prakiraan v1.7
+      V17_STASIUN_DEFAULT: "wangunsari"
+
+  frontend:
+    ports:
+      - "8080:80"
+
+  adminer:
+    ports:
+      - "8081:8080"

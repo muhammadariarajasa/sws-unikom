@@ -1,0 +1,3962 @@
+diff --git a/COBA_DI_PC_WINDOWS.bat b/COBA_DI_PC_WINDOWS.bat
+new file mode 100644
+index 0000000..5d6ad5c
+--- /dev/null
++++ b/COBA_DI_PC_WINDOWS.bat
+@@ -0,0 +1,64 @@
++@echo off
++chcp 65001 >nul
++title Smart Weather Station UNIKOM - Coba di PC
++cd /d "%~dp0"
++set DC=docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml
++
++echo ============================================================
++echo   Smart Weather Station UNIKOM v2 - Coba di PC sendiri
++echo ============================================================
++echo.
++
++docker version >nul 2>&1
++if errorlevel 1 (
++  echo [!] Docker Desktop belum berjalan atau belum terpasang.
++  echo     1. Pasang Docker Desktop dari https://www.docker.com/products/docker-desktop/
++  echo     2. Buka Docker Desktop dan tunggu sampai tulisan "Engine running".
++  echo     3. Klik dua kali berkas ini lagi.
++  pause
++  exit /b 1
++)
++
++echo [1/4] Menyiapkan dan menjalankan server. Pertama kali bisa 5-15 menit
++echo       karena mengunduh bahan. Berikutnya hanya beberapa detik.
++%DC% up -d --build
++if errorlevel 1 (
++  echo.
++  echo [!] Gagal menjalankan. Foto/salin pesan di atas dan kirimkan ke Claude.
++  pause
++  exit /b 1
++)
++
++echo.
++echo [2/4] Menunggu server siap...
++set /a coba=0
++:tunggu
++set /a coba+=1
++if %coba% gtr 60 (
++  echo [!] Server belum siap setelah 5 menit. Kirim hasil perintah berikut ke Claude:
++  echo     %DC% logs backend
++  pause
++  exit /b 1
++)
++timeout /t 5 /nobreak >nul
++curl -fs http://localhost:8080/api/health >nul 2>&1
++if errorlevel 1 goto tunggu
++
++echo.
++echo [3/4] Mengisi data contoh 7 hari (hanya pertama kali)...
++%DC% exec -T backend python isi_data_contoh.py
++
++echo.
++echo [4/4] Membuka dasbor di browser: http://localhost:8080
++start "" http://localhost:8080
++echo.
++echo ------------------------------------------------------------
++echo  Login uji   : dev / cobalokal123
++echo  Isi database: http://localhost:8081  (System: PostgreSQL, Server: db,
++echo                Username: postgres, Password: postgres, Database: aws_dipatiukur)
++echo  Menghentikan: tutup jendela ini, lalu klik HENTIKAN_UJI_WINDOWS.bat
++echo ------------------------------------------------------------
++echo.
++echo Mengirim data "langsung" tiap 10 detik agar beranda berstatus ONLINE...
++%DC% exec -T backend python isi_data_contoh.py --terus
++pause
+diff --git a/HENTIKAN_UJI_WINDOWS.bat b/HENTIKAN_UJI_WINDOWS.bat
+new file mode 100644
+index 0000000..04a321d
+--- /dev/null
++++ b/HENTIKAN_UJI_WINDOWS.bat
+@@ -0,0 +1,9 @@
++@echo off
++chcp 65001 >nul
++cd /d "%~dp0"
++echo Menghentikan server uji (data tetap tersimpan untuk percobaan berikutnya)...
++docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml down
++echo.
++echo Selesai. Untuk menghapus SEMUA data uji juga, jalankan:
++echo   docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml down -v
++pause
+diff --git a/PANDUAN_COBA_DI_PC.md b/PANDUAN_COBA_DI_PC.md
+new file mode 100644
+index 0000000..f76e725
+--- /dev/null
++++ b/PANDUAN_COBA_DI_PC.md
+@@ -0,0 +1,48 @@
++# Panduan Mencoba Smart Weather Station v2 di PC Sendiri
++
++Panduan ini untuk mencoba situs di komputer sendiri sebelum dipasang di swsunikom.com. Situs berjalan di PC, terisi data contoh 7 hari, dan **tidak mengubah apa pun** di server sungguhan.
++
++## Yang dibutuhkan (sekali saja)
++
++1. Windows 10/11 64-bit (atau macOS / Linux), RAM minimal 8 GB, ruang kosong sekitar 6 GB, dan internet.
++2. **Docker Desktop**, unduh gratis di https://www.docker.com/products/docker-desktop/.
++   - Pasang dengan pilihan bawaan. Bila diminta memasang atau memperbarui **WSL**, setujui, lalu restart PC.
++   - Buka Docker Desktop, lewati atau tutup ajakan login, dan tunggu sampai di pojok kiri bawah tertulis **Engine running** (hijau).
++   - Bila muncul pesan bahwa *virtualization* belum aktif, fitur virtualisasi perlu dinyalakan di BIOS. Minta bantuan teknisi kampus atau tanyakan ke Claude.
++
++## Menjalankan
++
++1. Ekstrak `swsunikom_v2.zip`, misalnya ke `C:\SWS`.
++2. Pastikan Docker Desktop sudah **Engine running**.
++3. Klik dua kali **`COBA_DI_PC_WINDOWS.bat`**. Di macOS/Linux, jalankan `./coba_di_pc.sh`.
++   - Percobaan pertama makan waktu 5–15 menit, karena Docker mengunduh dan merakit bahan. Berikutnya hanya beberapa detik.
++   - Bila Windows bertanya soal izin jaringan (firewall), pilih **Allow**.
++4. Browser terbuka otomatis di **http://localhost:8080**. Biarkan jendela hitam tetap terbuka, karena jendela itu mengirim data "langsung" setiap 10 detik.
++
++## Yang bisa dicoba
++
++| Coba ini | Yang seharusnya terlihat |
++|---|---|
++| Beranda | Prakiraan 3 jam stasiun **Wangunsari** (data contoh): judul besar peluang hujan, kotak **Peringatan dini** dan **Irigasi tetes** |
++| Gulir ke bawah (atau tombol **Riwayat**) | Bagian **Riwayat Cuaca**: pilih Suhu, Hujan, Angin, Arah Angin, Peluang Hujan, dll.; ganti 24 jam / 7 hari / 30 hari; sentuh grafik untuk melihat nilai |
++| **Unduh data (CSV)** | Berkas data yang bisa dibuka di Excel |
++| Login **dev / cobalokal123** | Menu Kelola Admin, Green House, Database |
++| Login dengan **dev / dev123** | **Ditolak**, karena sandi lama memang sudah tidak berlaku |
++| http://localhost:8080/api/data/ringkasan?stasiun=wangunsari | Ringkasan data dalam format JSON (yang nanti bisa dibaca Claude) |
++| http://localhost:8080/docs | Daftar semua API |
++| http://localhost:8081 | Isi database (Adminer). Isi: System **PostgreSQL**, Server **db**, Username **postgres**, Password **postgres**, Database **aws_dipatiukur** |
++
++## Menghentikan
++
++Tutup jendela hitam, lalu klik dua kali **`HENTIKAN_UJI_WINDOWS.bat`**. Data uji tetap tersimpan untuk percobaan berikutnya. Untuk menghapus semua data uji, jalankan perintah yang tertulis di jendela tersebut.
++
++## Bila ada masalah
++
++| Gejala | Penyebab & solusi |
++|---|---|
++| "Docker Desktop belum berjalan" | Buka Docker Desktop, tunggu **Engine running**, lalu ulangi |
++| Pesan `port is already allocated` / port 8080 dipakai | Ada program lain memakai port 8080. Ubah `"8080:80"` menjadi `"8090:80"` di `docker-compose.lokal.yml`, lalu buka http://localhost:8090. Ganti juga `8080` di dalam berkas `.bat` |
++| Tampilan berantakan tanpa warna | Internet terputus. Tampilan memuat gaya (Tailwind) dari internet |
++| Lainnya | Salin atau foto seluruh isi jendela hitam, lalu kirimkan ke Claude |
++
++Catatan: login Google dan pengiriman OTP lewat email tidak aktif dalam uji lokal, karena belum diberi kunci Google/Gmail. Selebihnya berjalan seperti di server.
+diff --git a/PERUBAHAN_V2.md b/PERUBAHAN_V2.md
+new file mode 100644
+index 0000000..0891087
+--- /dev/null
++++ b/PERUBAHAN_V2.md
+@@ -0,0 +1,149 @@
++# Smart Weather Station UNIKOM — Pembaruan v2
++
++Pembaruan ini menutup celah keamanan, menghubungkan sistem kecerdasan **v1.7** (ESP32) ke server, menambah **riwayat semua sensor**, dan menyediakan **API data** yang bisa dibaca otomatis. Database lama tidak perlu dihapus: kolom dan tabel baru dibuat otomatis saat server pertama kali dijalankan.
++
++## 1. Ringkasan perubahan
++
++| Bagian | Sebelum | Sesudah |
++|---|---|---|
++| Endpoint `/api/dev/*` dan `/api/users/*` | Bisa dipanggil siapa saja tanpa login (buat admin, hapus seluruh data sensor, ubah profil orang lain) | Wajib token JWT; `/api/dev/*` hanya peran `dev`; pengguna hanya bisa mengubah akunnya sendiri |
++| Peran pengguna | Disimpan di browser (localStorage), bisa diubah sendiri | Diperiksa server dari database pada setiap permintaan |
++| Kata sandi bawaan | `dev123` / `admin123` dibuat otomatis dan tertulis di kode dasbor (terbaca publik) | Dihapus dari kode; akun `dev` baru memakai `DEFAULT_DEV_PASSWORD` atau sandi acak di log; akun lama bersandi bawaan diberi peringatan |
++| Login "offline" di browser | Sandi dicocokkan di browser bila server mati | Dihapus; login hanya lewat server (bcrypt) |
++| Percobaan login | Tidak dibatasi | Maks. 8 gagal per IP per 15 menit |
++| Hapus data sensor (Dev) | Satu klik menghapus seluruh tabel | Wajib `konfirmasi=HAPUS`, hanya satu stasiun, data v1.7 tidak ikut terhapus |
++| Stasiun | Satu stasiun | Banyak stasiun (kolom `station`); data lama otomatis = `STASIUN_UTAMA` |
++| Sistem kecerdasan | Fuzzy sederhana (hujan + angin) | + keluaran v1.7 dari ESP32: peluang hujan 3 jam, peluang badai, status AMAN/WASPADA/BAHAYA, faktor & saran irigasi |
++| Riwayat | Hanya suhu per 3 jam | Semua besaran (suhu, RH, tekanan, angin rata-rata & maks., arah, hujan, radiasi) + peluang hujan/badai v1.7; rentang 24 jam / 7 hari / 30 hari |
++| Ekspor & akses otomatis | Tidak ada | `/api/data/riwayat`, `/api/data/ekspor` (CSV/JSON), `/api/data/ringkasan`, `/api/stasiun`, `/api/v17/terbaru` |
++
++Berkas baru: `aws-backend/auth.py`, `aws-backend/data_api.py`, `aws-dashboard/src/RiwayatModal.jsx`, `aws-backend/tests/uji_backend.py`, `integrasi_esp32/aws_fuzzy_v1.ino`.
++
++## 2. Langkah deploy di Coolify (urut)
++
++1. Isi **Environment Variables** berikut, lalu **Deploy**:
++   - `JWT_SECRET_KEY` — wajib, minimal 32 karakter acak. Contoh membuatnya: `python -c "import secrets;print(secrets.token_urlsafe(48))"`.
++   - `INGEST_API_KEY` — sangat disarankan. Kunci yang sama **harus** dipasang di data logger dan ESP32 (lihat langkah 4), kalau tidak kiriman data akan ditolak (401).
++   - `STASIUN_UTAMA` — stasiun yang tampil di beranda = lokasi alat sekarang: `wangunsari` (bawaan).
++   - `TANGGAL_PINDAH_LAPANGAN` — tanggal alat dipindah dari lab UNIKOM ke Wangunsari, mis. `2026-11-15`. Data sebelum tanggal itu otomatis diberi label `lab-dipatiukur` (data uji lab), sehingga tidak tercampur dengan data lapangan. Kosongkan bila tidak perlu.
++   - `V17_STASIUN_DEFAULT` — mis. `wangunsari`.
++   - Opsional: `READ_API_KEY` (kosong = data cuaca publik), `CORS_ORIGINS`, `DEFAULT_DEV_PASSWORD`.
++2. Setelah server hidup, login sebagai `dev`, lalu **segera ganti sandi akun `dev` dan `admin`** lewat menu Akun. Kalau akun `dev` belum pernah ada, sandi awalnya tercetak sekali di log container backend.
++3. Periksa daftar keamanan lewat `https://swsunikom.com/docs`:
++   - jalankan `POST /api/auth/login` sebagai dev, lalu salin `access_token`;
++   - buka `GET /api/dev/keamanan` → Try it out, lalu isi kolom `authorization` dengan `Bearer <token>`.
++
++   Pastikan hasilnya `"aman": true`. Bagian `saran` menyebut apa yang masih kurang.
++4. Pasang kunci ingest di pengirim data:
++   - **Data logger RS485 + SIM7600 (lama):** tambahkan `&api_key=<INGEST_API_KEY>` di akhir URL `/api/weather/ingest?...`. Opsional `&gust=<m/s>`. Tanpa `&stasiun=`, data tercatat ke `STASIUN_UTAMA` (wangunsari).
++   - **ESP32 v1.7:** lihat bagian 5.
++5. Semua pengguna akan diminta login ulang satu kali, karena sesi lama tidak punya token.
++
++> Bila ingin bertahap: biarkan `INGEST_API_KEY` kosong sampai logger diperbarui. Server tetap menerima data, tetapi `/api/dev/keamanan` akan terus memberi peringatan.
++
++## 3. API data (untuk analisis, pelatihan ulang v2, dan pembacaan otomatis)
++
++Semua waktu dalam **WIB**. Bila `READ_API_KEY` diisi, tambahkan `&api_key=...` atau header `X-API-Key`.
++
++| Endpoint | Isi | Contoh |
++|---|---|---|
++| `GET /api/stasiun` | Daftar stasiun dan waktu data terakhir | `/api/stasiun` |
++| `GET /api/data/ringkasan` | Kondisi terkini + statistik 24 jam + per jam + keluaran v1.7 terakhir | `/api/data/ringkasan?stasiun=wangunsari` |
++| `GET /api/data/riwayat` | Riwayat teragregasi (otomatis 10 menit / 1 jam / 3 jam per titik), maks. 31 hari | `/api/data/riwayat?stasiun=wangunsari&jam=168` atau `&dari=2026-12-01&sampai=2026-12-07&interval=60` |
++| `GET /api/data/ekspor` | Unduh CSV/JSON; teragregasi (maks. 400 hari) atau `mentah=true` (maks. 31 hari) | `/api/data/ekspor?stasiun=wangunsari&dari=2026-12-01&sampai=2026-12-31&interval=10` |
++| `GET /api/v17/terbaru` | Keluaran v1.7 terakhir (peluang, status, irigasi) | `/api/v17/terbaru?stasiun=wangunsari` |
++| `POST /api/v17/ingest` | Penerima paket ESP32 v1.7 (kunci ingest) | dipanggil oleh firmware |
++
++Aturan agregasi:
++- **Hujan** = jumlah kenaikan penghitung kumulatif RK400 dalam interval. Penurunan (reset logger) diabaikan.
++- **Arah angin** = rata-rata vektor, sehingga 350° dan 10° menghasilkan sekitar 0°, bukan 180°. Arah diabaikan saat angin < 0,2 m/s.
++- **Angin maks.** = nilai tertinggi dari kecepatan atau hembusan dalam interval.
++- **Status** = status terburuk dalam interval.
++
++## 4. Tampilan dasbor
++
++- **Area utama beranda kini menampilkan 3 keluaran sistem kecerdasan v1.7:**
++  1. prakiraan hujan 3 jam ke depan (judul besar dan peluang dalam %);
++  2. status peringatan dini AMAN/WASPADA/BAHAYA, lengkap dengan saran tindakan dan peluang badai;
++  3. saran irigasi tetes greenhouse NORMAL/KURANGI, dengan faktor volume.
++
++  Skor **"Tingkat Keamanan Cuaca"** lama dihapus, karena nilainya ditulis tetap di kode (92/52/18) tanpa dasar perhitungan. Bila stasiun belum mengirim data v1.7, beranda hanya menampilkan kondisi terukur, disertai tombol menuju stasiun lain yang sudah punya prakiraan.
++- **Pemilih stasiun** ada di bawah angka suhu (muncul bila ada lebih dari satu stasiun).
++- **Riwayat Cuaca di halaman utama** (gulir ke bawah, atau klik tombol Riwayat di kanan atas):
++  - kurva putih halus bergaya gelombang suhu, dengan penanda TERTINGGI, TERENDAH, dan TERAKHIR;
++  - tab Suhu, Kelembapan, Hujan, Angin, Arah Angin (panah), Tekanan, Radiasi, dan Peluang Hujan (garis batas irigasi 25%);
++  - rentang 24 jam / 7 hari / 30 hari, ringkasan min/rata/maks, dan tombol **Unduh data (CSV)**.
++
++  Jendela pop-up Riwayat lama dihapus.
++- **Label tekanan** kini dibandingkan dengan rata-rata 24 jam stasiun itu sendiri (Turun/Stabil/Naik). Sebelumnya ambangnya tetap untuk ketinggian Dipatiukur, sehingga stasiun dataran tinggi seperti Lembang selalu berlabel "Rendah".
++- **ESP32 yang mengirim tanpa `&stasiun=`** tercatat ke `STASIUN_UTAMA` (bawaan `wangunsari`, lokasi alat sekarang). Batas OFFLINE otomatis 20 menit bila stasiun menerima paket v1.7 (dikirim tiap 10 menit).
++
++### Perubahan v2.3 (lokasi alat: Wangunsari)
++
++- Stasiun utama bawaan kini **`wangunsari`** (sebelumnya `dipatiukur`). Data ESP32 yang dikirim tanpa `&stasiun=` tercatat sebagai Wangunsari.
++- Pengaturan baru **`TANGGAL_PINDAH_LAPANGAN`** (mis. `2026-11-15`): data sebelum tanggal itu diberi label `lab-dipatiukur`, data sesudahnya Wangunsari.
++- Batas OFFLINE stasiun utama otomatis 20 menit bila menerima paket v1.7 (dikirim tiap 10 menit). Sebelumnya 60 detik, sehingga beranda akan selalu tampak OFFLINE.
++- Judul tab browser dan koordinat halaman diubah ke Wangunsari, Lembang (-6.8500, 107.6087).
++- Data contoh untuk uji di PC hanya Wangunsari; sisa data contoh 'dipatiukur' dihapus otomatis dari database uji.
++- Skrip Google Drive hanya mengarsipkan `wangunsari`.
++
++### Perubahan v2.2 (tampilan beranda)
++
++- **Gelombang suhu 3-jam lama di bawah hero dihapus.** Isinya (suhu 24 jam terakhir) sama dengan tab Suhu di Riwayat Cuaca, sehingga dua grafik suhu membingungkan; label jam-tetap seperti "Terik Siang" juga tidak berasal dari data. Animasi latar (langit malam, hujan, awan) tetap.
++- Label **PRAKIRAAN 3 JAM** disorot kuning dan diberi keterangan **"berlaku s.d. pukul HH.MM WIB"** (waktu data + 3 jam).
++- Bila data alat **lebih dari 30 menit** tidak diperbarui: judul "Prakiraan Tidak Tersedia", peringatan dini **TIDAK TERSEDIA** (bukan AMAN), irigasi "gunakan jadwal biasa".
++- Peluang di bawah 0,5% ditulis **"<1%"**, bukan "0%".
++- Tombol **(?)** di "Peluang hujan" menjelaskan arti persen peluang.
++- Kartu irigasi memakai bahasa tindakan: SESUAI JADWAL / KURANGI VOLUME / TAMBAH VOLUME / TUNDA-KURANGI, ditambah **"76% dari volume siram biasa"** dan keterangan input yang dipakai. Sebelumnya tertulis "NORMAL" sekaligus "×0,76", yang tampak bertentangan.
++- Satu stasiun saja: lokasi bawaan kini **Wangunsari** (alat sudah dipindah dari lab UNIKOM Dipatiukur). Data contoh untuk uji di PC juga hanya Wangunsari.
++- Label "Kelembapan udara" dan "Tekanan Udara (di lokasi)" untuk menghindari salah baca sebagai kelembapan tanah atau tekanan muka laut.
++
++## 4b. Arsip otomatis ke Google Drive
++
++`integrasi_google_drive/ArsipSWS.gs` adalah Google Apps Script yang berjalan di akun Google pemilik, tanpa server tambahan. Setiap hari pukul 01.00–02.00 WIB, skrip ini:
++- menyimpan data kemarin per stasiun sebagai CSV tiap 10 menit ke Drive, di `SWS UNIKOM - Arsip Data/<stasiun>/<tahun-bulan>/`;
++- menambah satu baris rekap harian di Google Sheets `SWS UNIKOM - Rekap Harian`.
++
++Fungsi `arsipMundur` mengisi tanggal-tanggal sebelumnya. Skrip hanya membaca endpoint publik `/api/data/ekspor`, sehingga **baru bisa dipakai setelah v2 terpasang di swsunikom.com** (Google tidak bisa menjangkau `localhost`).
++
++## 5. Integrasi ESP32 v1.7
++
++Ganti `aws_fuzzy_v1.ino` di folder firmware v1.7 dengan `integrasi_esp32/aws_fuzzy_v1.ino` (v1.7.1). Model dan perhitungan tidak berubah; hanya pengiriman yang ditambah. Lalu isi tiga baris ini:
++
++```cpp
++const char* URL_DASHBOARD = "https://swsunikom.com/api/v17/ingest?stasiun=wangunsari";
++const char* API_KEY_SERVER = "<sama dengan INGEST_API_KEY>";
++```
++
++- ESP32 mengirim satu paket JSON setiap 10 menit, berisi rata-rata sensor, nilai sesaat, dan semua keluaran v1.7.
++- Bila internet putus, paket disimpan di antrean RAM (maks. 36 paket, sekitar 6 jam) lalu dikirim susulan, maks. 6 per siklus. Server mencatat paket susulan pada jam aslinya (field `utc`).
++- Kiriman ESP32 juga mengisi `sensor_logs` stasiun itu (`V17_ISI_LOG_SENSOR=1`), sehingga beranda dan grafik sensor stasiun tersebut ikut terisi.
++- Status "online" untuk stasiun ESP32 memakai batas 20 menit, karena kirimannya per 10 menit.
++
++## 6. Pengujian yang sudah dilakukan
++
++- **Backend:** 37 uji otomatis (`aws-backend/tests/uji_backend.py`) dengan PostgreSQL 16 sungguhan, semuanya lulus. Uji dimulai dari database versi lama (skema lama, akun `dev123/admin123`, data lama) lalu menjalankan versi baru di atasnya. Yang diuji:
++  - migrasi kolom;
++  - deteksi sandi bawaan;
++  - 401 untuk semua endpoint dev/pengguna tanpa token atau dengan token palsu;
++  - 403 untuk pengguna biasa;
++  - larangan mengubah akun orang lain;
++  - pembatas login;
++  - ketepatan agregasi (total hujan 24,0 mm dari data sintetis 24,0 mm; rata-rata vektor arah angin);
++  - ekspor CSV/JSON, ringkasan, multi-stasiun, kunci ingest dan kunci baca, serta hapus per stasiun.
++- **Frontend:**
++  - `oxlint` tanpa peringatan dan `vite build` berhasil;
++  - diuji di Chrome: login dev, token tersimpan, sandi lama ditolak, daftar admin termuat dari server;
++  - modal Riwayat di desktop 1440 px dan HP 390 px.
++- **Firmware:**
++  - dikompilasi dengan ArduinoJson asli pada simulasi;
++  - antrean diuji dengan 40 kegagalan kirim berturut-turut (paket menumpuk lalu terkirim habis);
++  - paket JSON asli firmware dikirim ke server dan terbaca utuh.
++
++## 7. Saran lanjutan (belum dikerjakan)
++
++1. **Tailwind dari CDN** (`cdn.tailwindcss.com`) tidak disarankan untuk produksi: lambat dan bergantung pada pihak ketiga. Sebaiknya Tailwind dipasang sebagai dependensi build (Vite + `@tailwindcss/vite`).
++2. **Verifikasi sertifikat HTTPS di ESP32.** Saat ini `setInsecure()` dipakai; bisa diganti `setCACert()` dengan sertifikat akar Let's Encrypt.
++3. **Cadangan database terjadwal** (fitur backup PostgreSQL di Coolify), karena data ini menjadi bahan pelatihan v2.
++4. **Adminer.** Pastikan tidak diberi domain publik, atau hapus service-nya bila tidak dipakai.
++5. **Token di localStorage.** Cukup untuk tahap ini; untuk keamanan lebih tinggi bisa dipindah ke cookie `HttpOnly`.
+diff --git a/README.md b/README.md
+index 387b4e2..e5f843f 100644
+--- a/README.md
++++ b/README.md
+@@ -2,6 +2,8 @@
+ 
+ Sistem pemantauan cuaca otomatis (*Automatic Weather Station*) berbasis **React + Vite** (Frontend) dan **Python FastAPI + PostgreSQL** (Backend) untuk membaca serta menyajikan data dari **5 sensor Rika RS485 (Modbus-RTU 9600 8N1)** secara *real-time* beserta pendukung keputusan berbasis **Logika Fuzzy**.
+ 
++> **Pembaruan v2 (Desember 2026):** keamanan login/peran di server, integrasi keluaran sistem kecerdasan v1.7 dari ESP32, riwayat semua sensor, serta API ekspor dan ringkasan data. Baca **[PERUBAHAN_V2.md](PERUBAHAN_V2.md)** sebelum deploy (ada Environment Variables baru yang wajib diisi). Untuk mencoba dulu di PC sendiri: **[PANDUAN_COBA_DI_PC.md](PANDUAN_COBA_DI_PC.md)** (klik dua kali `COBA_DI_PC_WINDOWS.bat`).
++
+ ---
+ 
+ ## Struktur Proyek
+@@ -157,5 +159,7 @@ Proyek ini sudah dilengkapi `docker-compose.yml`, `aws-backend/Dockerfile`, dan
+ ## Catatan Hak Akses (RBAC + ABAC)
+ 
+ - **Pengunjung / User Biasa**: Langsung melihat tampilan cuaca *LIVE* (riwayat per 3 jam). Tombol **Login** di pojok kanan atas bersifat opsional; pendaftaran user baru wajib menggunakan email `@gmail.com` dan password minimal 8 karakter.
+-- **Role Admin**: Didaftarkan melalui **Dev Mode** (*Kelola Admin*). Memiliki akses tombol **Green House**.
++- **Role Admin**: Didaftarkan melalui **Dev Mode** (*Kelola Admin*), sandi minimal 8 karakter. Memiliki akses tombol **Green House**.
++- **Semua pengunjung**: Tombol **Riwayat** (grafik semua sensor, prakiraan v1.7, unduh CSV).
++- Hak akses diperiksa **di server** (token JWT), bukan hanya di tampilan.
+ - **Role Dev Mode**: Memiliki akses penuh ke *Dev Simulator* (Mode Normal/Petani, Siang/Sore/Malam, Cuaca, Diagnostik RS485, dan manajemen Role Admin).
+diff --git a/aws-backend/.env.example b/aws-backend/.env.example
+index 8c13b3e..bd2a35a 100644
+--- a/aws-backend/.env.example
++++ b/aws-backend/.env.example
+@@ -2,7 +2,8 @@
+ DATABASE_URL=postgresql+psycopg2://postgres:postgres@localhost:5432/aws_dipatiukur
+ 
+ # Secret Key JWT Autentikasi
+-JWT_SECRET_KEY=aws-dipatiukur-rika-rs485-super-secret-key
++# WAJIB: >= 32 karakter acak (mis. hasil: python -c "import secrets;print(secrets.token_urlsafe(48))")
++JWT_SECRET_KEY=
+ JWT_ALGORITHM=HS256
+ ACCESS_TOKEN_EXPIRE_MINUTES=1440
+ 
+@@ -23,3 +24,20 @@ SMTP_PORT=465
+ SMTP_USER=
+ SMTP_PASSWORD=
+ SMTP_FROM_NAME=Smart Weather Station UNIKOM
++
++# ---------------- v2: integrasi v1.7, riwayat & keamanan ----------------
++# Stasiun yang tampil di beranda (logger RS485 lama otomatis tercatat ke stasiun ini)
++STASIUN_UTAMA=wangunsari
++# Tanggal alat dipindah dari lab UNIKOM ke lapangan. Data sebelum tanggal ini diberi label STASIUN_LAB.
++TANGGAL_PINDAH_LAPANGAN=
++STASIUN_LAB=lab-dipatiukur
++# Stasiun default untuk kiriman ESP32 v1.7 (bisa ditimpa dengan ?stasiun=... di URL ESP32)
++V17_STASIUN_DEFAULT=wangunsari
++# 1 = kiriman ESP32 v1.7 juga mengisi tabel sensor_logs (tampilan LIVE & grafik sensor stasiun itu)
++V17_ISI_LOG_SENSOR=1
++# Kosong = endpoint data (riwayat/ekspor/ringkasan) publik; isi untuk mewajibkan ?api_key=
++READ_API_KEY=
++# Domain yang boleh memanggil API dari browser lain (pisahkan koma). Dasbor sendiri tidak memerlukannya.
++CORS_ORIGINS=*
++# Sandi awal akun 'dev' HANYA bila akun itu belum ada (>= 8 karakter). Kosong = sandi acak dicetak di log server.
++DEFAULT_DEV_PASSWORD=
+diff --git a/aws-backend/auth.py b/aws-backend/auth.py
+new file mode 100644
+index 0000000..fa5232a
+--- /dev/null
++++ b/aws-backend/auth.py
+@@ -0,0 +1,121 @@
++"""
++Autentikasi & otorisasi (JWT Bearer) - Smart Weather Station UNIKOM.
++
++Sebelumnya peran (user/admin/dev) hanya disimpan di browser, sehingga endpoint /api/dev/* dan
++/api/users/* bisa dipanggil siapa saja. Modul ini membuat server yang memeriksa:
++  - login/register/google mengembalikan `access_token` (JWT, berlaku ACCESS_TOKEN_EXPIRE_MINUTES)
++  - endpoint terlindungi memakai header  Authorization: Bearer <token>
++  - peran diambil dari DATABASE pada setiap permintaan (bukan dari token), jadi pencabutan peran langsung berlaku
++"""
++import os
++import secrets
++import time
++from datetime import datetime, timedelta, timezone
++from typing import Dict, List, Optional
++
++from fastapi import Depends, Header, HTTPException, Request, status
++from jose import JWTError, jwt
++from sqlalchemy.orm import Session
++
++from database import get_db
++from models import User
++
++_SECRET_ENV = (os.getenv("JWT_SECRET_KEY") or "").strip()
++_SECRET_LEMAH = {"", "aws-dipatiukur-rika-rs485-super-secret-key", "GANTI_SECRET_KEY_ACAK_PANJANG"}
++if _SECRET_ENV in _SECRET_LEMAH or len(_SECRET_ENV) < 32:
++    # Kunci bawaan/terlalu pendek = siapa pun bisa memalsukan token. Pakai kunci acak per proses
++    # (semua sesi logout saat server restart) dan beri peringatan agar admin mengisi JWT_SECRET_KEY.
++    JWT_SECRET = secrets.token_urlsafe(48)
++    JWT_SECRET_LEMAH = True
++    print("[KEAMANAN] JWT_SECRET_KEY kosong/bawaan/kurang dari 32 karakter -> memakai kunci acak sementara. "
++          "Isi JWT_SECRET_KEY (>=32 karakter acak) di Environment Variables agar sesi bertahan saat restart.")
++else:
++    JWT_SECRET = _SECRET_ENV
++    JWT_SECRET_LEMAH = False
++
++JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
++try:
++    TOKEN_MENIT = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "1440"))
++except ValueError:
++    TOKEN_MENIT = 1440
++
++
++def buat_token(user: User) -> str:
++    kini = datetime.now(timezone.utc)
++    data = {"sub": str(user.id), "usr": user.username, "iat": int(kini.timestamp()),
++            "exp": int((kini + timedelta(minutes=TOKEN_MENIT)).timestamp())}
++    return jwt.encode(data, JWT_SECRET, algorithm=JWT_ALGORITHM)
++
++
++def _ambil_token(authorization: Optional[str]) -> Optional[str]:
++    if not authorization:
++        return None
++    bagian = authorization.split(" ", 1)
++    if len(bagian) == 2 and bagian[0].lower() == "bearer" and bagian[1].strip():
++        return bagian[1].strip()
++    return None
++
++
++def pengguna_opsional(authorization: Optional[str] = Header(None),
++                      db: Session = Depends(get_db)) -> Optional[User]:
++    token = _ambil_token(authorization)
++    if not token:
++        return None
++    try:
++        data = jwt.decode(token, JWT_SECRET, algorithms=[JWT_ALGORITHM])
++        uid = int(data.get("sub", "0"))
++    except (JWTError, ValueError):
++        return None
++    return db.query(User).filter(User.id == uid).first()
++
++
++def pengguna_wajib(user: Optional[User] = Depends(pengguna_opsional)) -> User:
++    if user is None:
++        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED,
++                            detail="Silakan login terlebih dahulu (sesi tidak ada atau sudah berakhir).",
++                            headers={"WWW-Authenticate": "Bearer"})
++    return user
++
++
++def wajib_peran(*peran: str):
++    def _cek(user: User = Depends(pengguna_wajib)) -> User:
++        if user.role not in peran:
++            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
++                                detail="Akun Anda tidak memiliki hak akses untuk fitur ini.")
++        return user
++    return _cek
++
++
++def pastikan_diri_sendiri(user: User, username: str) -> None:
++    """Pengguna hanya boleh mengubah akunnya sendiri (Dev boleh semua)."""
++    if user.role != "dev" and user.username != username.strip().lower():
++        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN,
++                            detail="Anda hanya dapat mengubah akun Anda sendiri.")
++
++
++# ---------------- Pembatas percobaan login (sederhana, per IP, dalam memori) ----------------
++_GAGAL: Dict[str, List[float]] = {}
++BATAS_GAGAL = 8            # percobaan gagal
++JENDELA_DETIK = 15 * 60    # dalam 15 menit
++
++
++def _ip(request: Request) -> str:
++    fwd = request.headers.get("x-forwarded-for", "")
++    return (fwd.split(",")[0].strip() if fwd else (request.client.host if request.client else "?")) or "?"
++
++
++def cek_batas_login(request: Request) -> None:
++    kini = time.time()
++    daftar = [t for t in _GAGAL.get(_ip(request), []) if kini - t < JENDELA_DETIK]
++    _GAGAL[_ip(request)] = daftar
++    if len(daftar) >= BATAS_GAGAL:
++        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS,
++                            detail="Terlalu banyak percobaan login gagal. Coba lagi dalam 15 menit.")
++
++
++def catat_gagal_login(request: Request) -> None:
++    _GAGAL.setdefault(_ip(request), []).append(time.time())
++
++
++def reset_gagal_login(request: Request) -> None:
++    _GAGAL.pop(_ip(request), None)
+diff --git a/aws-backend/data_api.py b/aws-backend/data_api.py
+new file mode 100644
+index 0000000..c4805e9
+--- /dev/null
++++ b/aws-backend/data_api.py
+@@ -0,0 +1,408 @@
++"""
++API data Smart Weather Station UNIKOM (v2):
++  - POST /api/v17/ingest   : menerima paket JSON keluaran v1.7 dari ESP32 (tiap 10 menit)
++  - GET  /api/v17/terbaru  : keluaran v1.7 terakhir per stasiun
++  - GET  /api/stasiun      : daftar stasiun yang pernah mengirim data
++  - GET  /api/data/riwayat : riwayat teragregasi SEMUA besaran (suhu, RH, tekanan, angin, arah, hujan, radiasi
++                             + peluang hujan/badai, status, faktor irigasi v1.7) untuk grafik dasbor
++  - GET  /api/data/ekspor  : unduh CSV/JSON (teragregasi atau mentah) untuk analisis & pelatihan ulang (v2)
++  - GET  /api/data/ringkasan: ringkasan ringkas 24 jam + kondisi terkini, mudah dibaca mesin (mis. asisten AI)
++
++Data cuaca bersifat publik. Bila READ_API_KEY diisi, endpoint baca wajib menyertakan ?api_key= atau X-API-Key.
++Semua waktu dalam WIB (Asia/Jakarta, UTC+7), sesuai tabel sensor_logs yang sudah ada.
++"""
++import csv
++import io
++import json
++import math
++import os
++import time
++from datetime import datetime, timedelta
++from typing import Any, Dict, Iterable, List, Optional
++
++from fastapi import APIRouter, Body, Depends, Header, HTTPException, Query, status
++from fastapi.responses import Response, StreamingResponse
++from sqlalchemy import func
++from sqlalchemy.orm import Session
++
++from database import get_db
++from fuzzy_engine import compute_weather_fuzzy
++from models import SensorLog, V17Log, now_wib
++
++router = APIRouter()
++
++STASIUN_UTAMA = (os.getenv("STASIUN_UTAMA") or "wangunsari").strip().lower()
++V17_STASIUN_DEFAULT = (os.getenv("V17_STASIUN_DEFAULT") or "wangunsari").strip().lower()
++V17_ISI_LOG_SENSOR = (os.getenv("V17_ISI_LOG_SENSOR", "1").strip() != "0")
++READ_API_KEY = (os.getenv("READ_API_KEY") or "").strip()
++INGEST_API_KEY = (os.getenv("INGEST_API_KEY") or "").strip()
++
++BESARAN = {
++    # nama: (satuan, keterangan)
++    "temp": ("°C", "Suhu udara (RK330-01)"),
++    "hum": ("%", "Kelembapan relatif (RK330-01)"),
++    "press": ("hPa", "Tekanan udara (RK330-01)"),
++    "wind_speed": ("m/s", "Kecepatan angin rata-rata (RK100-02)"),
++    "wind_max": ("m/s", "Angin/hembusan maksimum dalam interval (RK100-02)"),
++    "wind_dir": ("°", "Arah angin rata-rata vektor (RK110-02)"),
++    "rain": ("mm", "Curah hujan dalam interval (RK400-04)"),
++    "solar": ("W/m²", "Radiasi matahari (RK200-04)"),
++    "p_hujan": ("0-1", "Peluang hujan 3 jam (v1.7)"),
++    "p_badai": ("0-1", "Peluang hujan lebat/badai 3 jam (v1.7)"),
++    "indeks_bahaya": ("0-100", "Indeks bahaya FIS-0 (v1.7)"),
++    "faktor_irigasi": ("x", "Faktor volume irigasi FIS-2 (v1.7)"),
++}
++URUTAN_STATUS = {"AMAN": 0, "WASPADA": 1, "BAHAYA": 2}
++
++
++# --------------------------------------------------------------------------------------------
++def _cek_kunci(kunci_wajib: str, api_key: Optional[str], x_api_key: Optional[str], untuk: str) -> None:
++    if not kunci_wajib:
++        return
++    if (api_key or x_api_key or "").strip() != kunci_wajib:
++        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail=f"API key {untuk} tidak valid")
++
++
++def kunci_baca(api_key: Optional[str] = Query(None), x_api_key: Optional[str] = Header(None, alias="X-API-Key")):
++    _cek_kunci(READ_API_KEY, api_key, x_api_key, "baca")
++
++
++def _f(v: Any) -> Optional[float]:
++    try:
++        x = float(v)
++    except (TypeError, ValueError):
++        return None
++    return x if math.isfinite(x) else None
++
++
++def _stasiun(s: Optional[str]) -> str:
++    s = (s or "").strip().lower()
++    if s and not all(c.isalnum() or c in "-_" for c in s):
++        raise HTTPException(status_code=400, detail="Nama stasiun hanya boleh huruf, angka, - dan _")
++    return s[:40]
++
++
++def _wib_dari_utc(utc: Optional[float]) -> Optional[datetime]:
++    if utc is None or utc < 1.5e9 or utc > 4.1e9:
++        return None
++    return datetime.utcfromtimestamp(utc) + timedelta(hours=7)
++
++
++# --------------------------------------------------------------------------------------------
++# 1) INGEST v1.7 (ESP32)
++# --------------------------------------------------------------------------------------------
++@router.post("/api/v17/ingest")
++def ingest_v17(paket: Dict[str, Any] = Body(...),
++               stasiun: Optional[str] = Query(None),
++               api_key: Optional[str] = Query(None),
++               x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
++               db: Session = Depends(get_db)):
++    """Menerima JSON persis seperti yang dicetak firmware v1.7 (fungsi jalankanInferensi)."""
++    _cek_kunci(INGEST_API_KEY, api_key, x_api_key, "ingest")
++    st = _stasiun(stasiun or paket.get("stasiun")) or V17_STASIUN_DEFAULT
++    kini = now_wib()
++    waktu = _wib_dari_utc(_f(paket.get("utc")))
++    if waktu is None or abs((waktu - kini).total_seconds()) > 7 * 86400:
++        waktu = kini            # jam ESP32 belum sinkron/aneh -> pakai waktu server
++    status_v = str(paket.get("status") or "").upper()[:12] or None
++    if status_v and status_v not in URUTAN_STATUS:
++        status_v = None
++    baris = V17Log(
++        station=st, utc=int(_f(paket.get("utc")) or 0) or None, recorded_at=waktu,
++        versi=str(paket.get("versi") or "1.7")[:20],
++        T=_f(paket.get("T")), RH=_f(paket.get("RH")), P=_f(paket.get("P")),
++        gust=_f(paket.get("gust")), hujan_1j=_f(paket.get("hujan_1j")),
++        vpd=_f(paket.get("vpd")), et0_24j=_f(paket.get("et0_24j")), et0_rasio=_f(paket.get("et0_rasio")),
++        p_hujan=_f(paket.get("p_hujan")), p_badai=_f(paket.get("p_badai")), p_klim=_f(paket.get("p_klim")),
++        p_ml=_f(paket.get("p_ml")), p_fis=_f(paket.get("p_fis")),
++        indeks_bahaya=_f(paket.get("indeks_bahaya")), status=status_v,
++        faktor_irigasi=_f(paket.get("faktor_irigasi")),
++        kurangi_irigasi=bool(paket.get("kurangi_irigasi")) if "kurangi_irigasi" in paket else None,
++        saran_lahan=str(paket.get("saran_lahan") or "")[:60] or None,
++        sirene=bool(paket.get("sirene")) if "sirene" in paket else None,
++        qc=int(_f(paket.get("qc")) or 0),
++        hujan_total=_f(paket.get("hujan_total")),
++        raw_json=json.dumps(paket, ensure_ascii=False)[:20000],
++    )
++    db.add(baris)
++    # Agar tampilan LIVE & grafik sensor juga terisi dari ESP32 (tanpa data logger terpisah)
++    if V17_ISI_LOG_SENSOR:
++        T = _f(paket.get("s_T")) if _f(paket.get("s_T")) is not None else _f(paket.get("T"))
++        RH = _f(paket.get("s_RH")) if _f(paket.get("s_RH")) is not None else _f(paket.get("RH"))
++        P = _f(paket.get("s_P")) if _f(paket.get("s_P")) is not None else _f(paket.get("P"))
++        if T is not None and RH is not None and P is not None:
++            angin = _f(paket.get("s_angin")) or 0.0
++            hujan_total = _f(paket.get("hujan_total")) or 0.0
++            fz = compute_weather_fuzzy(temp=T, hum=RH, press=P, wind_speed=angin,
++                                       rain=_f(paket.get("hujan_1j")) or 0.0, solar=_f(paket.get("s_rad")) or 0.0)
++            db.add(SensorLog(temp=T, hum=RH, press=P, wind_speed=angin, wind_dir=_f(paket.get("s_arah")) or 0.0,
++                             rain=hujan_total, solar=_f(paket.get("s_rad")) or 0.0,
++                             fuzzy_score=fz["score"], fuzzy_status=fz["status"], recorded_at=waktu,
++                             station=st, gust=_f(paket.get("gust"))))
++    db.commit()
++    _CACHE.clear()
++    return {"status": "ok", "stasiun": st, "id": baris.id, "waktu_wib": waktu.isoformat()}
++
++
++def _v17_dict(r: V17Log) -> Dict[str, Any]:
++    return {
++        "stasiun": r.station, "waktu_wib": r.recorded_at.isoformat() if r.recorded_at else None,
++        "usia_menit": round((now_wib() - r.recorded_at).total_seconds() / 60, 1) if r.recorded_at else None,
++        "versi": r.versi,
++        "p_hujan": r.p_hujan, "kurangi_irigasi": r.kurangi_irigasi, "faktor_irigasi": r.faktor_irigasi,
++        "p_badai": r.p_badai, "indeks_bahaya": r.indeks_bahaya, "status": r.status, "sirene": r.sirene,
++        "saran_lahan": r.saran_lahan, "vpd": r.vpd, "et0_24j": r.et0_24j, "et0_rasio": r.et0_rasio,
++        "p_klim": r.p_klim, "qc": r.qc,
++    }
++
++
++@router.get("/api/v17/terbaru", dependencies=[Depends(kunci_baca)])
++def v17_terbaru(stasiun: Optional[str] = Query(None), db: Session = Depends(get_db)):
++    q = db.query(V17Log).filter(V17Log.p_hujan.isnot(None))     # paket lengkap terakhir
++    st = _stasiun(stasiun)
++    if st:
++        q = q.filter(V17Log.station == st)
++    r = q.order_by(V17Log.recorded_at.desc(), V17Log.id.desc()).first()
++    if not r:
++        return {"tersedia": False, "stasiun": st or None}
++    d = _v17_dict(r)
++    d["tersedia"] = True
++    d["segar"] = d["usia_menit"] is not None and d["usia_menit"] <= 30
++    return d
++
++
++@router.get("/api/stasiun", dependencies=[Depends(kunci_baca)])
++def daftar_stasiun(db: Session = Depends(get_db)):
++    hasil: Dict[str, Dict[str, Any]] = {}
++    for st, t, n in db.query(SensorLog.station, func.max(SensorLog.recorded_at), func.count(SensorLog.id)) \
++            .group_by(SensorLog.station).all():
++        hasil.setdefault(st, {"stasiun": st})
++        hasil[st].update({"sensor_terakhir": t.isoformat() if t else None, "jumlah_sensor": n})
++    for st, t, n in db.query(V17Log.station, func.max(V17Log.recorded_at), func.count(V17Log.id)) \
++            .group_by(V17Log.station).all():
++        hasil.setdefault(st, {"stasiun": st})
++        hasil[st].update({"v17_terakhir": t.isoformat() if t else None, "jumlah_v17": n})
++    daftar = sorted(hasil.values(), key=lambda d: (d["stasiun"] != STASIUN_UTAMA, d["stasiun"]))
++    return {"utama": STASIUN_UTAMA, "stasiun": daftar}
++
++
++# --------------------------------------------------------------------------------------------
++# 2) AGREGASI RIWAYAT
++# --------------------------------------------------------------------------------------------
++_CACHE: Dict[str, Any] = {}
++CACHE_DETIK = 30
++
++
++def _interval_otomatis(jam: float) -> int:
++    if jam <= 26:
++        return 10
++    if jam <= 24 * 8:
++        return 60
++    if jam <= 24 * 32:
++        return 180
++    return 1440
++
++
++def _agregasi(sensor_rows: Iterable, v17_rows: Iterable, mulai: datetime, menit: int) -> List[Dict[str, Any]]:
++    """Kelompokkan ke ember `menit`. Hujan = jumlah kenaikan positif penghitung kumulatif RK400.
++    Arah angin = rata-rata vektor (sin/cos) agar 350° dan 10° tidak menjadi 180°."""
++    ember: Dict[int, Dict[str, Any]] = {}
++    lebar = menit * 60
++
++    def e(t: datetime) -> Dict[str, Any]:
++        k = int((t - mulai).total_seconds() // lebar)
++        if k not in ember:
++            ember[k] = {"n": 0, "temp": [], "hum": [], "press": [], "wind": [], "wmax": None, "ws": 0.0, "wc": 0.0,
++                        "rain": 0.0, "solar": [], "p_hujan": [], "p_badai": [], "indeks": [], "faktor": [],
++                        "status": None, "nv": 0}
++        return ember[k]
++
++    hujan_sblm = None
++    for temp, hum, press, ws, wd, rain, solar, gust, t in sensor_rows:
++        b = e(t)
++        b["n"] += 1
++        for kunci, v in (("temp", temp), ("hum", hum), ("press", press), ("wind", ws), ("solar", solar)):
++            if v is not None:
++                b[kunci].append(v)
++        puncak = max([x for x in (ws, gust) if x is not None], default=None)
++        if puncak is not None:
++            b["wmax"] = puncak if b["wmax"] is None else max(b["wmax"], puncak)
++        if wd is not None and ws is not None and ws > 0.2:     # arah tak bermakna saat angin hampir nol
++            b["ws"] += math.sin(math.radians(wd)); b["wc"] += math.cos(math.radians(wd))
++        if rain is not None:
++            if hujan_sblm is not None and rain > hujan_sblm:
++                naik = rain - hujan_sblm
++                if naik < 200:                                   # abaikan lompatan tak wajar (reset/ganti logger)
++                    b["rain"] += naik
++            hujan_sblm = rain
++    for p_h, p_b, idx, fak, st, t in v17_rows:
++        b = e(t)
++        b["nv"] += 1
++        for kunci, v in (("p_hujan", p_h), ("p_badai", p_b), ("indeks", idx), ("faktor", fak)):
++            if v is not None:
++                b[kunci].append(v)
++        if st in URUTAN_STATUS and (b["status"] is None or URUTAN_STATUS[st] > URUTAN_STATUS[b["status"]]):
++            b["status"] = st
++
++    rata = lambda xs: round(sum(xs) / len(xs), 3) if xs else None
++    keluar = []
++    for k in sorted(ember):
++        b = ember[k]
++        arah = None
++        if b["ws"] or b["wc"]:
++            arah = round((math.degrees(math.atan2(b["ws"], b["wc"])) + 360) % 360, 1)
++        keluar.append({
++            "waktu": (mulai + timedelta(seconds=k * lebar)).isoformat(timespec="minutes"),
++            "n": b["n"],
++            "temp": rata(b["temp"]), "temp_min": min(b["temp"], default=None), "temp_max": max(b["temp"], default=None),
++            "hum": rata(b["hum"]), "press": rata(b["press"]),
++            "wind_speed": rata(b["wind"]), "wind_max": b["wmax"], "wind_dir": arah,
++            "rain": round(b["rain"], 2) if b["n"] else None,
++            "solar": rata(b["solar"]),
++            "p_hujan": rata(b["p_hujan"]), "p_badai": rata(b["p_badai"]),
++            "indeks_bahaya": rata(b["indeks"]), "faktor_irigasi": rata(b["faktor"]), "status": b["status"],
++        })
++    return keluar
++
++
++def _ambil(db: Session, st: str, mulai: datetime, akhir: datetime, menit: int) -> List[Dict[str, Any]]:
++    kunci = f"{st}|{mulai.isoformat()}|{akhir.isoformat()}|{menit}"
++    c = _CACHE.get(kunci)
++    if c and time.time() - c[0] < CACHE_DETIK:
++        return c[1]
++    # satu baris sebelum `mulai` agar kenaikan hujan pertama dalam jendela ikut terhitung
++    awal_hujan = (db.query(SensorLog.rain).filter(SensorLog.station == st, SensorLog.recorded_at < mulai)
++                  .order_by(SensorLog.recorded_at.desc()).first())
++    srows = (db.query(SensorLog.temp, SensorLog.hum, SensorLog.press, SensorLog.wind_speed, SensorLog.wind_dir,
++                      SensorLog.rain, SensorLog.solar, SensorLog.gust, SensorLog.recorded_at)
++             .filter(SensorLog.station == st, SensorLog.recorded_at >= mulai, SensorLog.recorded_at < akhir)
++             .order_by(SensorLog.recorded_at.asc(), SensorLog.id.asc()).yield_per(5000))
++    vrows = (db.query(V17Log.p_hujan, V17Log.p_badai, V17Log.indeks_bahaya, V17Log.faktor_irigasi, V17Log.status,
++                      V17Log.recorded_at)
++             .filter(V17Log.station == st, V17Log.recorded_at >= mulai, V17Log.recorded_at < akhir)
++             .order_by(V17Log.recorded_at.asc()).yield_per(5000))
++
++    def dengan_awal():
++        if awal_hujan is not None:
++            yield (None, None, None, None, None, awal_hujan[0], None, None, mulai)
++        yield from srows
++
++    hasil = _agregasi(dengan_awal(), vrows, mulai, menit)
++    # baris 'awal' hanya pembawa nilai hujan: jangan dihitung sebagai sampel
++    if hasil and awal_hujan is not None and hasil[0]["waktu"] == mulai.isoformat(timespec="minutes"):
++        hasil[0]["n"] -= 1
++        if hasil[0]["n"] <= 0 and hasil[0]["p_hujan"] is None:
++            hasil.pop(0)
++    if len(_CACHE) > 200:
++        _CACHE.clear()
++    _CACHE[kunci] = (time.time(), hasil)
++    return hasil
++
++
++def _jendela(jam: Optional[float], dari: Optional[str], sampai: Optional[str], batas_hari: int):
++    try:
++        akhir = datetime.fromisoformat(sampai) if sampai else now_wib()
++        if sampai and len(sampai) == 10:
++            akhir += timedelta(days=1)                         # 'sampai' tanggal = inklusif
++        mulai = datetime.fromisoformat(dari) if dari else akhir - timedelta(hours=jam or 24)
++    except ValueError:
++        raise HTTPException(status_code=400, detail="Format tanggal: YYYY-MM-DD atau YYYY-MM-DDTHH:MM (WIB)")
++    if mulai >= akhir:
++        raise HTTPException(status_code=400, detail="'dari' harus sebelum 'sampai'")
++    if (akhir - mulai) > timedelta(days=batas_hari):
++        raise HTTPException(status_code=400, detail=f"Rentang maksimum {batas_hari} hari per permintaan")
++    return mulai, akhir
++
++
++def _bulatkan_mulai(mulai: datetime, menit: int) -> datetime:
++    """Ember sejajar jam bulat (mis. 10:00, 10:10 ...) agar mudah dibaca."""
++    if menit >= 1440:
++        return mulai.replace(hour=0, minute=0, second=0, microsecond=0)
++    m = (mulai.hour * 60 + mulai.minute) // menit * menit
++    return mulai.replace(hour=m // 60, minute=m % 60, second=0, microsecond=0)
++
++
++@router.get("/api/data/riwayat", dependencies=[Depends(kunci_baca)])
++def riwayat(stasiun: Optional[str] = Query(None), jam: float = Query(24, gt=0, le=24 * 31),
++            dari: Optional[str] = None, sampai: Optional[str] = None,
++            interval: Optional[int] = Query(None, ge=1, le=1440, description="menit per titik; kosong = otomatis"),
++            db: Session = Depends(get_db)):
++    st = _stasiun(stasiun) or STASIUN_UTAMA
++    mulai, akhir = _jendela(jam, dari, sampai, 31)
++    menit = interval or _interval_otomatis((akhir - mulai).total_seconds() / 3600)
++    mulai = _bulatkan_mulai(mulai, menit)
++    data = _ambil(db, st, mulai, akhir, menit)
++    return {"stasiun": st, "dari": mulai.isoformat(timespec="minutes"), "sampai": akhir.isoformat(timespec="minutes"),
++            "interval_menit": menit, "zona_waktu": "WIB (UTC+7)",
++            "besaran": {k: {"satuan": v[0], "keterangan": v[1]} for k, v in BESARAN.items()},
++            "jumlah_titik": len(data), "data": data}
++
++
++KOLOM_EKSPOR = ["waktu", "n", "temp", "temp_min", "temp_max", "hum", "press", "wind_speed", "wind_max", "wind_dir",
++                "rain", "solar", "p_hujan", "p_badai", "indeks_bahaya", "faktor_irigasi", "status"]
++
++
++@router.get("/api/data/ekspor", dependencies=[Depends(kunci_baca)])
++def ekspor(stasiun: Optional[str] = Query(None), dari: Optional[str] = None, sampai: Optional[str] = None,
++           jam: float = Query(24 * 7, gt=0), interval: int = Query(10, ge=1, le=1440),
++           format: str = Query("csv", pattern="^(csv|json)$"),
++           mentah: bool = Query(False, description="true = setiap baris kiriman tanpa agregasi"),
++           db: Session = Depends(get_db)):
++    st = _stasiun(stasiun) or STASIUN_UTAMA
++    mulai, akhir = _jendela(jam, dari, sampai, 31 if mentah else 400)
++    nama = f"sws_{st}_{mulai:%Y%m%d}_{akhir:%Y%m%d}{'_mentah' if mentah else f'_{interval}menit'}"
++    if mentah:
++        kolom = ["waktu", "temp", "hum", "press", "wind_speed", "wind_dir", "rain_total", "solar", "gust"]
++        rows = (db.query(SensorLog.recorded_at, SensorLog.temp, SensorLog.hum, SensorLog.press, SensorLog.wind_speed,
++                         SensorLog.wind_dir, SensorLog.rain, SensorLog.solar, SensorLog.gust)
++                .filter(SensorLog.station == st, SensorLog.recorded_at >= mulai, SensorLog.recorded_at < akhir)
++                .order_by(SensorLog.recorded_at.asc()).yield_per(5000))
++        data = [dict(zip(kolom, [r[0].isoformat(timespec="seconds")] + list(r[1:]))) for r in rows]
++    else:
++        kolom = KOLOM_EKSPOR
++        data = _ambil(db, st, _bulatkan_mulai(mulai, interval), akhir, interval)
++    if format == "json":
++        return {"stasiun": st, "zona_waktu": "WIB (UTC+7)", "kolom": kolom, "data": data}
++    buf = io.StringIO()
++    w = csv.DictWriter(buf, fieldnames=kolom, extrasaction="ignore")
++    w.writeheader()
++    for d in data:
++        w.writerow({k: ("" if d.get(k) is None else d.get(k)) for k in kolom})
++    return Response(content=buf.getvalue(), media_type="text/csv; charset=utf-8",
++                    headers={"Content-Disposition": f'attachment; filename="{nama}.csv"'})
++
++
++@router.get("/api/data/ringkasan", dependencies=[Depends(kunci_baca)])
++def ringkasan(stasiun: Optional[str] = Query(None), db: Session = Depends(get_db)):
++    """Ringkasan padat untuk dibaca otomatis: kondisi terkini + statistik 24 jam + keluaran v1.7 terakhir."""
++    st = _stasiun(stasiun) or STASIUN_UTAMA
++    akhir = now_wib()
++    mulai = _bulatkan_mulai(akhir - timedelta(hours=24), 60)
++    jam_an = _ambil(db, st, mulai, akhir, 60)
++    terakhir = (db.query(SensorLog).filter(SensorLog.station == st)
++                .order_by(SensorLog.recorded_at.desc(), SensorLog.id.desc()).first())
++
++    def stat(k):
++        xs = [d[k] for d in jam_an if d.get(k) is not None]
++        return {"min": round(min(xs), 2), "rata": round(sum(xs) / len(xs), 2), "maks": round(max(xs), 2)} if xs else None
++
++    v17 = v17_terbaru(stasiun=st, db=db)
++    return {
++        "stasiun": st, "dibuat_wib": akhir.isoformat(timespec="minutes"),
++        "terkini": None if not terakhir else {
++            "waktu_wib": terakhir.recorded_at.isoformat(timespec="seconds"),
++            "usia_detik": int((akhir - terakhir.recorded_at).total_seconds()),
++            "temp": terakhir.temp, "hum": terakhir.hum, "press": terakhir.press, "wind_speed": terakhir.wind_speed,
++            "wind_dir": terakhir.wind_dir, "gust": terakhir.gust, "solar": terakhir.solar,
++            "rain_total_kumulatif": terakhir.rain,
++        },
++        "statistik_24_jam": {
++            "temp": stat("temp"), "hum": stat("hum"), "press": stat("press"), "wind_speed": stat("wind_speed"),
++            "wind_max": max([d["wind_max"] for d in jam_an if d.get("wind_max") is not None], default=None),
++            "rain_total_mm": round(sum(d["rain"] or 0 for d in jam_an), 2) if jam_an else None,
++            "solar": stat("solar"), "jumlah_jam_berdata": sum(1 for d in jam_an if d["n"] > 0),
++        },
++        "v17_terakhir": v17,
++        "per_jam_24": jam_an,
++        "satuan": {k: v[0] for k, v in BESARAN.items()},
++    }
+diff --git a/aws-backend/isi_data_contoh.py b/aws-backend/isi_data_contoh.py
+new file mode 100644
+index 0000000..c2cb6dc
+--- /dev/null
++++ b/aws-backend/isi_data_contoh.py
+@@ -0,0 +1,153 @@
++"""
++Isi database dengan DATA CONTOH (sintetis) untuk mencoba dasbor di PC sendiri.
++JANGAN dijalankan di server produksi (swsunikom.com).
++
++Pemakaian (dari folder proyek, saat container berjalan):
++    docker compose exec backend python isi_data_contoh.py           # isi 7 hari data contoh
++    docker compose exec backend python isi_data_contoh.py --terus   # + kirim data "langsung" tiap 30 detik
++
++Yang dibuat (SEMUA PALSU/SINTETIS, bukan dari alat):
++  - stasiun 'wangunsari' : paket ESP32 v1.7 tiap 10 menit selama 7 hari (sensor + peluang hujan/badai, status, irigasi)
++"""
++import calendar
++import json
++import math
++import os
++import random
++import sys
++import time
++import urllib.request
++from datetime import timedelta
++
++from database import Base, SessionLocal, engine
++from models import SensorLog, V17Log, now_wib
++
++if os.getenv("IZINKAN_DATA_CONTOH", "0") != "1":
++    sys.exit("Dibatalkan: IZINKAN_DATA_CONTOH tidak = 1. Data contoh hanya untuk PC uji (docker-compose.lokal.yml),\n"
++             "bukan untuk server produksi.")
++
++random.seed(7)
++HARI = 7
++
++
++def cuaca(t, elev_turun=0.0, hari_hujan=None):
++    """Cuaca sintetis dataran tinggi Bandung: siklus harian + hujan sore pada hari tertentu."""
++    jam = t.hour + t.minute / 60
++    hari = t.timetuple().tm_yday
++    hujan_hari = hari_hujan(hari) if hari_hujan else False
++    temp = 22.5 - elev_turun + 4.5 * math.sin((jam - 9) / 24 * 2 * math.pi) + random.gauss(0, 0.15)
++    hujan_aktif = hujan_hari and 14.5 <= jam < 16.5
++    if hujan_aktif:
++        temp -= 3.0
++    hum = min(100, max(45, 92 - 3.2 * (temp - 18) + (8 if hujan_aktif else 0) + random.gauss(0, 1)))
++    press = 921 - elev_turun * 8 + 1.2 * math.cos((jam - 10) / 12 * 2 * math.pi) + random.gauss(0, 0.08)
++    angin = max(0, 1.6 + 1.8 * max(0, math.sin((jam - 8) / 12 * math.pi)) + (2.5 if hujan_aktif else 0) + random.gauss(0, 0.4))
++    arah = (200 + 40 * math.sin(jam / 24 * 2 * math.pi) + random.gauss(0, 15)) % 360
++    surya = max(0, 850 * math.sin((jam - 6) / 12 * math.pi)) * (0.25 if hujan_aktif else 1) if 6 <= jam <= 18 else 0
++    laju_mm_per_menit = (0.12 if 15 <= jam < 16 else 0.05) if hujan_aktif else 0.0
++    return temp, hum, press, angin, arah, surya, laju_mm_per_menit, hujan_hari, jam
++
++
++HARI_HUJAN = lambda hari: hari % 3 != 0   # noqa: E731  (2 dari 3 hari hujan sore)
++
++
++def paket_wangunsari(t, hujan_kum, menit=10):
++    """Paket JSON persis seperti kiriman ESP32 v1.7 (nilai prakiraan meniru perilaku model)."""
++    temp, hum, press, angin, arah, surya, laju, hujan_hari, jam = cuaca(t, 3.5, HARI_HUJAN)
++    hujan_kum += laju * menit
++    dasar = 0.08 + 0.10 * max(0, math.sin((jam - 8) / 14 * math.pi))
++    if hujan_hari and 11.5 <= jam < 16.5:
++        dasar += 0.55 * min(1, (jam - 11.5) / 2.5)
++    p_hujan = min(0.97, max(0.01, dasar + random.gauss(0, 0.03)))
++    p_badai = min(0.9, max(0.0, (p_hujan - 0.3) * 0.6 + random.gauss(0, 0.02)))
++    indeks = 5 + 30.5 * min(p_badai / 0.26, 1) + (30 * min((p_badai - 0.26) / 0.10, 1) if p_badai > 0.26 else 0)
++    status = "BAHAYA" if indeks >= 65 else ("WASPADA" if indeks >= 35 else "AMAN")
++    vpd = max(0.05, 0.6108 * math.exp(17.27 * temp / (temp + 237.3)) * (1 - hum / 100))
++    faktor = max(0.5, min(1.1, 0.55 + 0.45 * min(vpd / 0.9, 1.2) - (0.15 if p_hujan >= 0.45 else 0)))
++    paket = {"utc": calendar.timegm((t - timedelta(hours=7)).timetuple()), "versi": "1.7", "T": round(temp, 2),
++             "RH": round(hum, 1), "P": round(press, 1), "gust": round(angin * 1.6, 2), "hujan_1j": round(laju * 60, 1),
++             "vpd": round(vpd, 3), "et0_24j": 3.4, "et0_rasio": 1.0, "p_hujan": round(p_hujan, 3),
++             "p_badai": round(p_badai, 3), "indeks_bahaya": round(indeks, 1), "status": status,
++             "faktor_irigasi": round(faktor, 2), "kurangi_irigasi": p_hujan >= 0.25,
++             "saran_lahan": "Tunda (hujan diperkirakan <3 jam)" if p_hujan >= 0.5 else "Siram normal",
++             "sirene": False, "qc": 0, "s_T": round(temp, 2), "s_RH": round(hum, 1), "s_P": round(press, 1),
++             "s_angin": round(angin, 2), "s_arah": round(arah), "s_rad": round(surya), "hujan_total": round(hujan_kum, 1)}
++    return paket, hujan_kum
++
++
++def _terakhir(db, model, st, kolom_hujan):
++    r = (db.query(model.recorded_at, kolom_hujan).filter(model.station == st)
++         .order_by(model.recorded_at.desc()).first())
++    return (r[0], float(r[1] or 0)) if r else (None, None)
++
++
++def isi():
++    """Isi 7 hari data contoh; bila sudah ada, isi CELAH sejak data terakhir sampai sekarang
++    (mis. PC dimatikan semalam) agar grafik riwayat tetap bersambung."""
++    Base.metadata.create_all(bind=engine)
++    db = SessionLocal()
++    kini = now_wib().replace(second=0, microsecond=0)
++
++    # Versi lama skrip ini juga membuat stasiun contoh 'dipatiukur'. Alat kini hanya di Wangunsari,
++    # jadi sisa data contoh itu dihapus dari database UJI (skrip ini hanya jalan bila IZINKAN_DATA_CONTOH=1).
++    lama = db.query(SensorLog).filter(SensorLog.station == "dipatiukur").delete(synchronize_session=False)
++    db.commit()
++    if lama:
++        print(f"Data contoh lama 'dipatiukur' dihapus dari database uji: {lama} baris.")
++
++    # ---- Wangunsari: paket ESP32 v1.7 tiap 10 menit
++    akhir, hujan_kum = _terakhir(db, V17Log, "wangunsari", V17Log.hujan_total)
++    t = kini - timedelta(days=HARI) if akhir is None else max(akhir + timedelta(minutes=10), kini - timedelta(days=HARI))
++    hujan_kum = 40.0 if hujan_kum is None else hujan_kum
++    v17, sensor = [], []
++    while t < kini:
++        pk, hujan_kum = paket_wangunsari(t, hujan_kum)
++        v17.append(V17Log(station="wangunsari", utc=pk["utc"], recorded_at=t, versi="1.7", T=pk["T"], RH=pk["RH"],
++                          P=pk["P"], gust=pk["gust"], hujan_1j=pk["hujan_1j"], vpd=pk["vpd"], et0_24j=3.4, et0_rasio=1.0,
++                          p_hujan=pk["p_hujan"], p_badai=pk["p_badai"], indeks_bahaya=pk["indeks_bahaya"],
++                          status=pk["status"], faktor_irigasi=pk["faktor_irigasi"], kurangi_irigasi=pk["kurangi_irigasi"],
++                          saran_lahan=pk["saran_lahan"], sirene=False, qc=0, hujan_total=pk["hujan_total"],
++                          raw_json=json.dumps(pk)))
++        sensor.append(SensorLog(temp=pk["T"], hum=pk["RH"], press=pk["P"], wind_speed=pk["s_angin"], wind_dir=pk["s_arah"],
++                                rain=pk["hujan_total"], solar=pk["s_rad"], gust=pk["gust"], fuzzy_score=80,
++                                fuzzy_status="safe", recorded_at=t, station="wangunsari"))
++        t += timedelta(minutes=10)
++    if v17:
++        db.bulk_save_objects(v17)
++        db.bulk_save_objects(sensor)
++        db.commit()
++    print(f"Wangunsari (DATA CONTOH): {len(v17)} paket v1.7 sintetis ditambahkan (tiap 10 menit).")
++    db.close()
++
++
++def terus(port=8000):
++    """Tiru ESP32 v1.7 di Wangunsari: kirim satu paket sintetis tiap 30 detik ke server lokal."""
++    db = SessionLocal()
++    _, hujan_w = _terakhir(db, V17Log, "wangunsari", V17Log.hujan_total)
++    db.close()
++    hujan_w = hujan_w or 0.0
++    kunci = os.getenv("INGEST_API_KEY", "")
++    dasar = f"http://127.0.0.1:{port}"
++    print("PENIRU ALAT: mengirim DATA CONTOH (palsu) seolah-olah dari ESP32 Wangunsari tiap 30 detik.")
++    print("Angka di bawah BUKAN dari sensor asli. Tutup jendela ini untuk berhenti.")
++    while True:
++        kini = now_wib()
++        pk, hujan_w = paket_wangunsari(kini, hujan_w, menit=0.5)
++        req = urllib.request.Request(f"{dasar}/api/v17/ingest?stasiun=wangunsari", data=json.dumps(pk).encode(),
++                                     headers={"Content-Type": "application/json", "X-API-Key": kunci}, method="POST")
++        try:
++            urllib.request.urlopen(req, timeout=5).read()
++            print(f"{kini:%H:%M:%S}  [contoh] Wangunsari: suhu {pk['T']:.1f} °C, RH {pk['RH']:.0f} %, "
++                  f"peluang hujan {pk['p_hujan'] * 100:.0f} %, status {pk['status']}")
++        except Exception as e:  # noqa: BLE001
++            print("Gagal mengirim:", e)
++        time.sleep(30)
++
++
++if __name__ == "__main__":
++    isi()
++    if "--terus" in sys.argv:
++        try:
++            terus()
++        except KeyboardInterrupt:
++            print("Berhenti.")
+diff --git a/aws-backend/main.py b/aws-backend/main.py
+index 73398b7..d1fb190 100644
+--- a/aws-backend/main.py
++++ b/aws-backend/main.py
+@@ -7,28 +7,39 @@ from datetime import datetime, timedelta
+ from email.message import EmailMessage
+ from typing import Dict, List, Optional
+ import bcrypt
+-from fastapi import FastAPI, Depends, Header, HTTPException, Query, status
++from fastapi import FastAPI, Depends, Header, HTTPException, Query, Request, status
+ from fastapi.middleware.cors import CORSMiddleware
+ from pydantic import BaseModel
+ from sqlalchemy import or_, text
+ from sqlalchemy.orm import Session
+ 
+ from database import Base, engine, get_db
+-from models import User, SensorLog, PasswordResetOTP, now_wib
++from models import User, SensorLog, PasswordResetOTP, V17Log, now_wib
+ from fuzzy_engine import compute_weather_fuzzy
++from auth import (buat_token, pengguna_wajib, wajib_peran, pastikan_diri_sendiri, cek_batas_login,
++                  catat_gagal_login, reset_gagal_login, JWT_SECRET_LEMAH)
++import data_api
++from data_api import STASIUN_UTAMA
++STASIUN_LAB = (os.getenv("STASIUN_LAB") or "lab-dipatiukur").strip().lower()[:40]
+ 
+ app = FastAPI(
+     title="UNIKOM Smart Weather Station Dipatiukur API - FastAPI + PostgreSQL + Fuzzy Logic",
+-    version="1.0.0"
++    version="2.0.0"
+ )
+ 
++# CORS: dasbor & API berada di domain yang sama (Nginx /api/), jadi CORS hanya untuk akses dari domain lain.
++# Token dikirim lewat header Authorization (bukan cookie), sehingga allow_credentials tidak diperlukan.
++_CORS = [o.strip() for o in (os.getenv("CORS_ORIGINS") or "*").split(",") if o.strip()]
+ app.add_middleware(
+     CORSMiddleware,
+-    allow_origins=["*"],
+-    allow_credentials=True,
+-    allow_methods=["*"],
+-    allow_headers=["*"],
++    allow_origins=_CORS,
++    allow_credentials=False,
++    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
++    allow_headers=["Authorization", "Content-Type", "X-API-Key"],
+ )
++app.include_router(data_api.router)
++DEV_ROLE = wajib_peran("dev")
++SANDI_BAWAAN_AKTIF: List[str] = []
+ 
+ 
+ # ============================================================================
+@@ -94,11 +105,18 @@ class UserResponse(BaseModel):
+     avatar_url: Optional[str] = None
+     push_enabled: bool = False
+     created_at: Optional[datetime] = None
++    access_token: Optional[str] = None      # JWT; dikirim balik sebagai "Authorization: Bearer <token>"
+ 
+     class Config:
+         from_attributes = True
+ 
+ 
++def _dengan_token(user: User) -> "UserResponse":
++    r = UserResponse.model_validate(user)
++    r.access_token = buat_token(user)
++    return r
++
++
+ class SensorPayload(BaseModel):
+     temp: float
+     hum: float
+@@ -112,6 +130,7 @@ class SensorPayload(BaseModel):
+     ok_dir: bool = True
+     ok_rain: bool = True
+     ok_solar: bool = True
++    gust: Optional[float] = None
+ 
+ 
+ class DevInjectRequest(BaseModel):
+@@ -163,25 +182,45 @@ def on_startup():
+                 conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS google_id VARCHAR(128)"))
+                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_email ON users (email)"))
+                 conn.execute(text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_id ON users (google_id)"))
++                # v2: stasiun & hembusan angin pada log sensor (baris lama otomatis = stasiun utama)
++                conn.execute(text(f"ALTER TABLE sensor_logs ADD COLUMN IF NOT EXISTS station VARCHAR(40) "
++                                  f"NOT NULL DEFAULT '{STASIUN_UTAMA}'"))
++                conn.execute(text("ALTER TABLE sensor_logs ADD COLUMN IF NOT EXISTS gust DOUBLE PRECISION"))
++                # Data uji lab sebelum alat dipindah ke lapangan: beri label stasiun tersendiri agar tidak
++                # tercampur dengan data lapangan (riwayat, CSV, pelatihan ulang). Aman dijalankan berulang.
++                tgl_pindah = (os.getenv("TANGGAL_PINDAH_LAPANGAN") or "").strip()
++                if tgl_pindah:
++                    try:
++                        batas = datetime.strptime(tgl_pindah, "%Y-%m-%d %H:%M" if " " in tgl_pindah else "%Y-%m-%d")
++                        hasil = conn.execute(text(
++                            "UPDATE sensor_logs SET station = :lab WHERE station = :utama AND recorded_at < :batas"),
++                            {"lab": STASIUN_LAB, "utama": STASIUN_UTAMA, "batas": batas})
++                        if hasil.rowcount:
++                            print(f"[STASIUN] {hasil.rowcount} baris sebelum {tgl_pindah} diberi label '{STASIUN_LAB}'.")
++                    except ValueError:
++                        print("[STASIUN] TANGGAL_PINDAH_LAPANGAN tidak dikenali (pakai YYYY-MM-DD atau 'YYYY-MM-DD HH:MM').")
++                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_sensor_logs_station_time "
++                                  "ON sensor_logs (station, recorded_at)"))
++                conn.execute(text("CREATE INDEX IF NOT EXISTS ix_v17_logs_station_time ON v17_logs (station, recorded_at)"))
+ 
+         db = next(get_db())
+-        default_dev_pwd = os.getenv("DEFAULT_DEV_PASSWORD", "dev123")
+-        default_admin_pwd = os.getenv("DEFAULT_ADMIN_PASSWORD", "admin123")
+-        # Buat akun default Dev Mode & Admin jika belum ada (langsung dengan bcrypt hash)
++        # v2: TIDAK ada lagi kata sandi bawaan (dev123/admin123 dulu tercantum di kode publik).
++        # Akun 'dev' dibuat hanya bila belum ada; sandinya dari DEFAULT_DEV_PASSWORD (>= 8 karakter)
++        # atau dibuat acak dan dicetak SEKALI ke log server (lihat log container backend di Coolify).
+         if not db.query(User).filter(User.username == "dev").first():
+-            db.add(User(
+-                name="Lead Developer AWS",
+-                username="dev",
+-                password_hash=hash_password(default_dev_pwd),
+-                role="dev"
+-            ))
+-        if not db.query(User).filter(User.username == "admin").first():
+-            db.add(User(
+-                name="Admin Stasiun Dipatiukur",
+-                username="admin",
+-                password_hash=hash_password(default_admin_pwd),
+-                role="admin"
+-            ))
++            dev_pwd = (os.getenv("DEFAULT_DEV_PASSWORD") or "").strip()
++            if len(dev_pwd) < 8 or dev_pwd in ("dev123", "admin123"):
++                dev_pwd = secrets.token_urlsafe(12)
++                print(f"[KEAMANAN] Akun 'dev' dibuat dengan sandi acak: {dev_pwd}  -> segera login & ganti sandi.")
++            db.add(User(name="Lead Developer AWS", username="dev", password_hash=hash_password(dev_pwd), role="dev"))
++        # Peringatan bila akun lama masih memakai sandi bawaan yang dulu tercantum di kode
++        SANDI_BAWAAN_AKTIF.clear()
++        for uname, lama in (("dev", "dev123"), ("admin", "admin123")):
++            u = db.query(User).filter(User.username == uname).first()
++            if u and verify_password(lama, u.password_hash):
++                SANDI_BAWAAN_AKTIF.append(uname)
++        if SANDI_BAWAAN_AKTIF:
++            print(f"[KEAMANAN] Akun {SANDI_BAWAAN_AKTIF} masih memakai sandi bawaan publik. SEGERA ganti sandinya.")
+         # Migrasi otomatis password lama yang masih plaintext menjadi bcrypt hash
+         migrated = 0
+         for u in db.query(User).all():
+@@ -344,7 +383,8 @@ def get_auth_config():
+ 
+ 
+ @app.post("/api/auth/login", response_model=UserResponse)
+-def login(payload: LoginRequest, db: Session = Depends(get_db)):
++def login(payload: LoginRequest, request: Request, db: Session = Depends(get_db)):
++    cek_batas_login(request)
+     clean_identifier = payload.username.strip().lower()
+     user = (
+         db.query(User)
+@@ -352,11 +392,13 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)):
+         .first()
+     )
+     if not user or not verify_password(payload.password.strip(), user.password_hash):
++        catat_gagal_login(request)
+         raise HTTPException(
+             status_code=status.HTTP_401_UNAUTHORIZED,
+             detail="Email / Username atau Password salah"
+         )
+-    return user
++    reset_gagal_login(request)
++    return _dengan_token(user)
+ 
+ 
+ @app.post("/api/auth/google", response_model=UserResponse)
+@@ -409,7 +451,7 @@ def login_with_google(payload: GoogleAuthRequest, db: Session = Depends(get_db))
+             user.avatar_url = google_picture
+         db.commit()
+         db.refresh(user)
+-        return user
++        return _dengan_token(user)
+ 
+     new_username = _generate_unique_username(db, google_email)
+     new_user = User(
+@@ -425,7 +467,7 @@ def login_with_google(payload: GoogleAuthRequest, db: Session = Depends(get_db))
+     db.add(new_user)
+     db.commit()
+     db.refresh(new_user)
+-    return new_user
++    return _dengan_token(new_user)
+ 
+ 
+ @app.post("/api/auth/register", response_model=UserResponse)
+@@ -473,7 +515,7 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)):
+     db.add(new_user)
+     db.commit()
+     db.refresh(new_user)
+-    return new_user
++    return _dengan_token(new_user)
+ 
+ 
+ @app.post("/api/auth/forgot-password")
+@@ -634,7 +676,9 @@ def verify_otp_and_reset_password(payload: ResetPasswordRequest, db: Session = D
+ # ENDPOINT PROFIL & PENGATURAN AKUN (CHANGE NAME, AVATAR, PUSH, PASSWORD, DELETE)
+ # ============================================================================
+ @app.put("/api/users/profile", response_model=UserResponse)
+-def update_user_profile(payload: ProfileUpdateRequest, db: Session = Depends(get_db)):
++def update_user_profile(payload: ProfileUpdateRequest, db: Session = Depends(get_db),
++                        saya: User = Depends(pengguna_wajib)):
++    pastikan_diri_sendiri(saya, payload.username)
+     clean_username = payload.username.strip().lower()
+     user = db.query(User).filter(User.username == clean_username).first()
+     if not user:
+@@ -667,7 +711,9 @@ def update_user_profile(payload: ProfileUpdateRequest, db: Session = Depends(get
+ 
+ 
+ @app.put("/api/users/password")
+-def change_user_password(payload: PasswordChangeRequest, db: Session = Depends(get_db)):
++def change_user_password(payload: PasswordChangeRequest, db: Session = Depends(get_db),
++                         saya: User = Depends(pengguna_wajib)):
++    pastikan_diri_sendiri(saya, payload.username)
+     clean_username = payload.username.strip().lower()
+     user = db.query(User).filter(User.username == clean_username).first()
+     if not user:
+@@ -688,11 +734,15 @@ def change_user_password(payload: PasswordChangeRequest, db: Session = Depends(g
+ 
+     user.password_hash = hash_password(new_pwd)
+     db.commit()
++    if user.username in SANDI_BAWAAN_AKTIF:
++        SANDI_BAWAAN_AKTIF.remove(user.username)
+     return {"status": "ok", "message": "Password berhasil diperbarui"}
+ 
+ 
+ @app.delete("/api/users/account")
+-def delete_user_account(payload: AccountDeleteRequest, db: Session = Depends(get_db)):
++def delete_user_account(payload: AccountDeleteRequest, db: Session = Depends(get_db),
++                        saya: User = Depends(pengguna_wajib)):
++    pastikan_diri_sendiri(saya, payload.username)
+     clean_username = payload.username.strip().lower()
+     user = db.query(User).filter(User.username == clean_username).first()
+     if not user:
+@@ -719,7 +769,7 @@ def delete_user_account(payload: AccountDeleteRequest, db: Session = Depends(get
+ # ENDPOINT KHUSUS DEV MODE: MANAJEMEN ROLE ADMIN
+ # (Hanya mengambil & menampilkan role == 'admin', TIDAK menampilkan user biasa)
+ # ============================================================================
+-@app.get("/api/dev/admins", response_model=List[UserResponse])
++@app.get("/api/dev/admins", response_model=List[UserResponse], dependencies=[Depends(DEV_ROLE)])
+ def list_admins_only(db: Session = Depends(get_db)):
+     """
+     Dev Mode hanya melihat daftar Admin (tidak memuat user normal agar ringan saat deploy).
+@@ -732,9 +782,11 @@ def list_admins_only(db: Session = Depends(get_db)):
+     )
+ 
+ 
+-@app.post("/api/dev/admins", response_model=UserResponse)
++@app.post("/api/dev/admins", response_model=UserResponse, dependencies=[Depends(DEV_ROLE)])
+ def create_admin(payload: AdminCreateRequest, db: Session = Depends(get_db)):
+     clean_username = payload.username.strip().lower()
++    if len(payload.password.strip()) < 8:
++        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Password admin minimal 8 karakter")
+     existing = db.query(User).filter(User.username == clean_username).first()
+     if existing:
+         raise HTTPException(
+@@ -753,7 +805,7 @@ def create_admin(payload: AdminCreateRequest, db: Session = Depends(get_db)):
+     return new_admin
+ 
+ 
+-@app.delete("/api/dev/admins/{admin_id}")
++@app.delete("/api/dev/admins/{admin_id}", dependencies=[Depends(DEV_ROLE)])
+ def delete_admin(admin_id: int, db: Session = Depends(get_db)):
+     admin = db.query(User).filter(User.id == admin_id, User.role == "admin").first()
+     if not admin:
+@@ -786,6 +838,26 @@ def health_check(db: Session = Depends(get_db)):
+         }
+ 
+ 
++@app.get("/api/dev/keamanan", dependencies=[Depends(DEV_ROLE)])
++def status_keamanan():
++    """Daftar periksa keamanan untuk Dev Mode (tidak menampilkan nilai rahasia)."""
++    cek = {
++        "jwt_secret_kuat": not JWT_SECRET_LEMAH,
++        "ingest_api_key_diisi": bool((os.getenv("INGEST_API_KEY") or "").strip()),
++        "read_api_key_diisi": bool((os.getenv("READ_API_KEY") or "").strip()),
++        "akun_dengan_sandi_bawaan": list(SANDI_BAWAAN_AKTIF),
++        "cors_origins": _CORS,
++    }
++    saran = []
++    if not cek["jwt_secret_kuat"]:
++        saran.append("Isi JWT_SECRET_KEY dengan >= 32 karakter acak di Environment Variables Coolify.")
++    if not cek["ingest_api_key_diisi"]:
++        saran.append("Isi INGEST_API_KEY agar orang lain tidak bisa mengirim data palsu; isi kunci yang sama di logger/ESP32.")
++    if cek["akun_dengan_sandi_bawaan"]:
++        saran.append(f"Ganti sandi akun {cek['akun_dengan_sandi_bawaan']} (masih sandi bawaan publik).")
++    return {"cek": cek, "aman": not saran, "saran": saran}
++
++
+ # Batas waktu (detik) tanpa kiriman data dari RS485 Data Logger sebelum dianggap OFFLINE
+ SENSOR_OFFLINE_TIMEOUT_SECONDS = _env_int("SENSOR_OFFLINE_TIMEOUT_SECONDS", 60)
+ # Rentang waktu (menit) untuk menghitung curah hujan real-time dari sensor akumulasi RK400-04
+@@ -807,6 +879,7 @@ def compute_realtime_rain_mm(
+     db: Session,
+     ref_wib: Optional[datetime] = None,
+     pending_rain: Optional[float] = None,
++    station: str = STASIUN_UTAMA,
+ ) -> float:
+     """
+     Menghitung curah hujan REAL-TIME (mm) dalam RAIN_WINDOW_MINUTES terakhir (waktu WIB)
+@@ -817,7 +890,7 @@ def compute_realtime_rain_mm(
+     cutoff = ref_time - timedelta(minutes=RAIN_WINDOW_MINUTES)
+     rows = (
+         db.query(SensorLog.rain)
+-        .filter(SensorLog.recorded_at >= cutoff)
++        .filter(SensorLog.recorded_at >= cutoff, SensorLog.station == station)
+         .order_by(SensorLog.recorded_at.asc(), SensorLog.id.asc())
+         .all()
+     )
+@@ -835,7 +908,8 @@ def compute_realtime_rain_mm(
+     return round(total_delta, 1)
+ 
+ 
+-def get_3hour_history_wib(db: Session, ref_wib: Optional[datetime] = None) -> List[dict]:
++def get_3hour_history_wib(db: Session, ref_wib: Optional[datetime] = None,
++                          station: str = STASIUN_UTAMA) -> List[dict]:
+     """
+     Mengambil riwayat suhu nyata per slot 3 jam (WIB = Asia/Jakarta, UTC+7) selama 24 jam terakhir
+     langsung dari tabel sensor_logs PostgreSQL (recorded_at sudah tersimpan dalam WIB).
+@@ -851,7 +925,7 @@ def get_3hour_history_wib(db: Session, ref_wib: Optional[datetime] = None) -> Li
+     try:
+         rows = (
+             db.query(SensorLog.temp, SensorLog.recorded_at)
+-            .filter(SensorLog.recorded_at >= earliest_slot_wib)
++            .filter(SensorLog.recorded_at >= earliest_slot_wib, SensorLog.station == station)
+             .order_by(SensorLog.recorded_at.asc(), SensorLog.id.asc())
+             .all()
+         )
+@@ -917,9 +991,12 @@ def _save_sensor_reading(
+     ok_dir: bool = True,
+     ok_rain: bool = True,
+     ok_solar: bool = True,
++    station: str = STASIUN_UTAMA,
++    gust: Optional[float] = None,
+ ) -> dict:
+     current_wib = now_wib()
+-    realtime_rain = compute_realtime_rain_mm(db, ref_wib=current_wib, pending_rain=rain) if ok_rain else 0.0
++    realtime_rain = (compute_realtime_rain_mm(db, ref_wib=current_wib, pending_rain=rain, station=station)
++                     if ok_rain else 0.0)
+ 
+     fuzzy = compute_weather_fuzzy(
+         temp=temp,
+@@ -940,11 +1017,16 @@ def _save_sensor_reading(
+         fuzzy_score=fuzzy["score"],
+         fuzzy_status=fuzzy["status"],
+         recorded_at=current_wib,
++        station=station,
++        gust=gust,
+     )
+     db.add(row)
+     db.commit()
+     db.refresh(row)
+ 
++    data_api._CACHE.clear()
++    if station != STASIUN_UTAMA:
++        return {"status": "ok", "id": row.id, "stasiun": station, "fuzzy": fuzzy}
+     LAST_SENSOR_HEALTH["thp"] = bool(ok_thp)
+     LAST_SENSOR_HEALTH["wind"] = bool(ok_wind)
+     LAST_SENSOR_HEALTH["dir"] = bool(ok_dir)
+@@ -967,7 +1049,7 @@ def _save_sensor_reading(
+ # ============================================================================
+ # ENDPOINT KHUSUS DEV MODE: KONTROL DATABASE SENSOR & TESTING INJECT
+ # ============================================================================
+-@app.get("/api/dev/database/stats")
++@app.get("/api/dev/database/stats", dependencies=[Depends(DEV_ROLE)])
+ def get_dev_database_stats(db: Session = Depends(get_db)):
+     total_rows = db.query(SensorLog).count()
+     latest = (
+@@ -983,19 +1065,19 @@ def get_dev_database_stats(db: Session = Depends(get_db)):
+     }
+ 
+ 
+-@app.delete("/api/dev/database/sensors")
+-def reset_sensor_database(db: Session = Depends(get_db)):
++@app.delete("/api/dev/database/sensors", dependencies=[Depends(DEV_ROLE)])
++def reset_sensor_database(konfirmasi: str = Query("", description="harus 'HAPUS'"),
++                          stasiun: Optional[str] = Query(None), db: Session = Depends(get_db)):
+     """
+-    Menghapus seluruh baris di tabel sensor_logs dari id 1 sampai saat ini
+-    dan mereset urutan ID kembali mulai dari 1 (fresh).
++    Menghapus data sensor SATU stasiun (default stasiun utama). Data penelitian berharga, jadi wajib
++    konfirmasi=HAPUS dan hanya untuk peran dev. Keluaran v1.7 (v17_logs) TIDAK ikut terhapus.
+     """
+-    deleted_count = db.query(SensorLog).count()
+-    dialect_name = db.get_bind().dialect.name
+-    if dialect_name == "postgresql":
+-        db.execute(text("TRUNCATE TABLE sensor_logs RESTART IDENTITY"))
+-    else:
+-        db.query(SensorLog).delete()
++    if konfirmasi != "HAPUS":
++        raise HTTPException(status_code=400, detail="Tambahkan ?konfirmasi=HAPUS untuk benar-benar menghapus data.")
++    st = data_api._stasiun(stasiun) or STASIUN_UTAMA
++    deleted_count = db.query(SensorLog).filter(SensorLog.station == st).delete()
+     db.commit()
++    data_api._CACHE.clear()
+ 
+     for key in LAST_SENSOR_HEALTH:
+         LAST_SENSOR_HEALTH[key] = False
+@@ -1003,11 +1085,11 @@ def reset_sensor_database(db: Session = Depends(get_db)):
+     return {
+         "status": "cleared",
+         "deleted_rows": deleted_count,
+-        "message": f"Seluruh data sensor ({deleted_count} baris) berhasil dihapus dan ID direset ke 1."
++        "message": f"Data sensor stasiun {st} ({deleted_count} baris) berhasil dihapus."
+     }
+ 
+ 
+-@app.post("/api/dev/database/inject")
++@app.post("/api/dev/database/inject", dependencies=[Depends(DEV_ROLE)])
+ def dev_inject_single_sensor(payload: DevInjectRequest, db: Session = Depends(get_db)):
+     """
+     Mengirim 1 kali dummy data dari 1 sensor pilihan (thp | wind | dir | rain | solar)
+@@ -1090,16 +1172,28 @@ def dev_inject_single_sensor(payload: DevInjectRequest, db: Session = Depends(ge
+ # ENDPOINT DATA LOGGER RS485 LIVE & LOGIKA FUZZY
+ # ============================================================================
+ @app.get("/api/weather/live")
+-def get_live_weather(db: Session = Depends(get_db)):
++def get_live_weather(stasiun: Optional[str] = Query(None), db: Session = Depends(get_db)):
+     """
+     Mengembalikan data pembacaan LIVE terbaru dari PostgreSQL (tabel sensor_logs)
+     dengan curah hujan real-time (delta 15 menit terakhir, bukan akumulasi lama)
+     serta status koneksi per sensor (semua timestamp dalam WIB / Asia/Jakarta).
+     """
++    st = data_api._stasiun(stasiun) or STASIUN_UTAMA
++    # ESP32 v1.7 mengirim tiap 10 menit -> batas offline lebih longgar (20 menit) untuk stasiun yang
++    # dalam 24 jam terakhir menerima paket v1.7, atau stasiun selain logger utama.
++    try:
++        pakai_v17 = db.query(data_api.V17Log.id).filter(
++            data_api.V17Log.station == st,
++            data_api.V17Log.recorded_at >= now_wib() - timedelta(hours=24)).first() is not None
++    except Exception:
++        pakai_v17 = False
++    logger_lama = st == STASIUN_UTAMA and not pakai_v17
++    batas_offline = SENSOR_OFFLINE_TIMEOUT_SECONDS if logger_lama else max(SENSOR_OFFLINE_TIMEOUT_SECONDS, 1200)
+     latest = None
+     try:
+         latest = (
+             db.query(SensorLog)
++            .filter(SensorLog.station == st)
+             .order_by(SensorLog.recorded_at.desc(), SensorLog.id.desc())
+             .first()
+         )
+@@ -1115,8 +1209,8 @@ def get_live_weather(db: Session = Depends(get_db)):
+         has_data = True
+         if latest.recorded_at:
+             last_seen_seconds = max(0, int((current_wib - latest.recorded_at).total_seconds()))
+-            logger_active = last_seen_seconds <= SENSOR_OFFLINE_TIMEOUT_SECONDS
+-        realtime_rain = compute_realtime_rain_mm(db, ref_wib=current_wib) if logger_active else 0.0
++            logger_active = last_seen_seconds <= batas_offline
++        realtime_rain = compute_realtime_rain_mm(db, ref_wib=current_wib, station=st) if logger_active else 0.0
+         sensors = {
+             "temp": latest.temp,
+             "hum": latest.hum,
+@@ -1144,7 +1238,8 @@ def get_live_weather(db: Session = Depends(get_db)):
+         ts = current_wib.isoformat()
+ 
+     if logger_active:
+-        sensor_health = dict(LAST_SENSOR_HEALTH)
++        sensor_health = (dict(LAST_SENSOR_HEALTH) if logger_lama
++                         else {k: True for k in LAST_SENSOR_HEALTH})
+     else:
+         sensor_health = {
+             "thp": False,
+@@ -1164,7 +1259,7 @@ def get_live_weather(db: Session = Depends(get_db)):
+         rain=sensors["rain"],
+         solar=sensors["solar"]
+     )
+-    history_3h = get_3hour_history_wib(db, ref_wib=current_wib)
++    history_3h = get_3hour_history_wib(db, ref_wib=current_wib, station=st)
+ 
+     return {
+         "source": source,
+@@ -1173,7 +1268,8 @@ def get_live_weather(db: Session = Depends(get_db)):
+         "online_count": online_count,
+         "sensor_health": sensor_health,
+         "last_seen_seconds": last_seen_seconds,
+-        "offline_timeout_seconds": SENSOR_OFFLINE_TIMEOUT_SECONDS,
++        "offline_timeout_seconds": batas_offline,
++        "stasiun": st,
+         "rain_window_minutes": RAIN_WINDOW_MINUTES,
+         "sensors": sensors,
+         "history_3h": history_3h,
+@@ -1196,6 +1292,8 @@ def ingest_rs485_via_get(
+     ok_dir: int = Query(1),
+     ok_rain: int = Query(1),
+     ok_solar: int = Query(1),
++    gust: Optional[float] = Query(None),
++    stasiun: Optional[str] = Query(None),
+     api_key: Optional[str] = Query(None),
+     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+     db: Session = Depends(get_db),
+@@ -1219,12 +1317,15 @@ def ingest_rs485_via_get(
+         ok_dir=bool(ok_dir),
+         ok_rain=bool(ok_rain),
+         ok_solar=bool(ok_solar),
++        station=data_api._stasiun(stasiun) or STASIUN_UTAMA,
++        gust=gust,
+     )
+ 
+ 
+ @app.post("/api/weather/ingest")
+ def ingest_rs485_logger(
+     payload: SensorPayload,
++    stasiun: Optional[str] = Query(None),
+     api_key: Optional[str] = Query(None),
+     x_api_key: Optional[str] = Header(None, alias="X-API-Key"),
+     db: Session = Depends(get_db),
+@@ -1248,4 +1349,6 @@ def ingest_rs485_logger(
+         ok_dir=payload.ok_dir,
+         ok_rain=payload.ok_rain,
+         ok_solar=payload.ok_solar,
++        station=data_api._stasiun(stasiun) or STASIUN_UTAMA,
++        gust=payload.gust,
+     )
+diff --git a/aws-backend/models.py b/aws-backend/models.py
+index ac5f27f..aa7455d 100644
+--- a/aws-backend/models.py
++++ b/aws-backend/models.py
+@@ -64,3 +64,37 @@ class SensorLog(Base):
+     fuzzy_score = Column(Float, default=90.0)   # Skor Defuzzifikasi (0..100%)
+     fuzzy_status = Column(String(30), default="safe")
+     recorded_at = Column(DateTime, default=now_wib, index=True)
++    # v2 (integrasi v1.7): stasiun asal & hembusan angin maksimum (opsional)
++    station = Column(String(40), default="dipatiukur", index=True, nullable=False)
++    gust = Column(Float, nullable=True)         # RK100-02 hembusan maks. (m/s) - dikirim ESP32 v1.7
++
++
++class V17Log(Base):
++    """
++    Keluaran sistem kecerdasan Smart Weather Station Multi-Fuzzy v1.7 (dihitung DI ESP32, dikirim tiap 10 menit).
++    Satu baris = satu siklus inferensi 10 menit. Kolom kunci untuk grafik/ekspor; `raw_json` menyimpan
++    seluruh paket asli agar tidak ada data yang hilang bila firmware menambah kolom di versi berikutnya.
++    """
++    __tablename__ = "v17_logs"
++
++    id = Column(Integer, primary_key=True, index=True)
++    station = Column(String(40), default="wangunsari", index=True, nullable=False)
++    utc = Column(Integer, nullable=True)                 # detik epoch UTC dari ESP32
++    recorded_at = Column(DateTime, default=now_wib, index=True)   # WIB
++    versi = Column(String(20), nullable=True)
++    # rata-rata 10 menit & fitur
++    T = Column(Float); RH = Column(Float); P = Column(Float)
++    gust = Column(Float); hujan_1j = Column(Float)
++    vpd = Column(Float); et0_24j = Column(Float); et0_rasio = Column(Float)
++    # keluaran kecerdasan
++    p_hujan = Column(Float); p_badai = Column(Float); p_klim = Column(Float)
++    p_ml = Column(Float); p_fis = Column(Float)
++    indeks_bahaya = Column(Float)
++    status = Column(String(12))                          # AMAN / WASPADA / BAHAYA
++    faktor_irigasi = Column(Float)
++    kurangi_irigasi = Column(Boolean)
++    saran_lahan = Column(String(60))
++    sirene = Column(Boolean)
++    qc = Column(Integer)
++    hujan_total = Column(Float)
++    raw_json = Column(Text)
+diff --git a/aws-backend/tests/uji_backend.py b/aws-backend/tests/uji_backend.py
+new file mode 100644
+index 0000000..a037b17
+--- /dev/null
++++ b/aws-backend/tests/uji_backend.py
+@@ -0,0 +1,146 @@
++# Uji end-to-end backend v2. Butuh PostgreSQL lokal (lihat DB di bawah) dan salinan backend LAMA di /tmp/oldbe
++# (untuk menguji migrasi dari database versi lama). Jalankan: python tests/uji_backend.py
++import os, sys, json, math, random, subprocess
++from datetime import timedelta
++DB = "postgresql://postgres@/aws_dipatiukur?host=/tmp/pg&port=5433"
++os.environ["DATABASE_URL"] = DB
++os.environ["STASIUN_UTAMA"] = "dipatiukur"  # uji multi-stasiun: logger lama di stasiun utama
++PSQL = ["/usr/lib/postgresql/16/bin/psql", "-h", "/tmp/pg", "-p", "5433", "-U", "postgres", "-q"]
++subprocess.run(PSQL + ["-c", "drop database if exists aws_dipatiukur"], check=True)
++subprocess.run(PSQL + ["-c", "create database aws_dipatiukur"], check=True)
++
++# ---- 1) jalankan VERSI LAMA: buat skema lama + akun dev/dev123, admin/admin123, isi data lama
++old = subprocess.run([sys.executable, "-c", """
++import sys; sys.path.insert(0, '/tmp/oldbe')
++from fastapi.testclient import TestClient
++import main
++with TestClient(main.app) as c:
++    for i in range(3):
++        r = c.post('/api/weather/ingest', json=dict(temp=24+i, hum=80, press=920, wind_speed=1, wind_dir=90, rain=10+i*0.2, solar=300))
++        assert r.status_code == 200, r.text
++print('lama ok')
++"""], capture_output=True, text=True, env=dict(os.environ))
++print(old.stdout.strip(), old.stderr.strip()[-300:])
++
++# ---- 2) VERSI BARU
++sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
++from fastapi.testclient import TestClient
++import main
++from database import SessionLocal
++from models import SensorLog, now_wib
++
++def ok(cond, pesan):
++    print(("LULUS " if cond else "GAGAL ") + pesan)
++    if not cond:
++        ok.gagal += 1
++ok.gagal = 0
++
++with TestClient(main.app) as c:
++    ok(set(main.SANDI_BAWAAN_AKTIF) == {"dev", "admin"}, f"deteksi sandi bawaan lama: {main.SANDI_BAWAAN_AKTIF}")
++    # baris lama dapat stasiun utama
++    db = SessionLocal()
++    ok(db.query(SensorLog).filter(SensorLog.station == "dipatiukur").count() == 3, "migrasi: baris lama -> stasiun dipatiukur")
++    db.close()
++
++    # akses tanpa login ditolak
++    for m, u in [("get", "/api/dev/admins"), ("post", "/api/dev/admins"), ("delete", "/api/dev/database/sensors"),
++                 ("post", "/api/dev/database/inject"), ("get", "/api/dev/database/stats"), ("put", "/api/users/profile")]:
++        r = getattr(c, m)(u, json={} if m in ("post", "put") else None) if m in ("post", "put") else getattr(c, m)(u)
++        ok(r.status_code == 401, f"tanpa login {m.upper()} {u} -> {r.status_code}")
++    r = c.get("/api/dev/admins", headers={"Authorization": "Bearer palsu.token.x"})
++    ok(r.status_code == 401, f"token palsu ditolak -> {r.status_code}")
++
++    # login dev lama
++    r = c.post("/api/auth/login", json={"username": "dev", "password": "dev123"})
++    ok(r.status_code == 200 and r.json().get("access_token"), "login dev (sandi lama) memberi token")
++    H = {"Authorization": "Bearer " + r.json()["access_token"]}
++    ok(c.get("/api/dev/admins", headers=H).status_code == 200, "dev bisa lihat daftar admin")
++    k = c.get("/api/dev/keamanan", headers=H).json()
++    ok(not k["aman"] and len(k["saran"]) >= 2, f"daftar periksa keamanan memberi saran ({len(k['saran'])})")
++    ok(c.post("/api/dev/admins", headers=H, json={"name": "A", "username": "a2", "password": "pendek"}).status_code == 400,
++       "admin baru dengan sandi < 8 ditolak")
++
++    # user biasa
++    r = c.post("/api/auth/register", json={"email": "petani@gmail.com", "username": "petani", "password": "rahasia123"})
++    ok(r.status_code == 200 and r.json().get("access_token"), "register memberi token")
++    HU = {"Authorization": "Bearer " + r.json()["access_token"]}
++    ok(c.get("/api/dev/admins", headers=HU).status_code == 403, "user biasa ditolak di endpoint dev (403)")
++    ok(c.put("/api/users/profile", headers=HU, json={"username": "admin", "name": "diretas"}).status_code == 403,
++       "user tidak bisa ubah profil orang lain")
++    ok(c.put("/api/users/profile", headers=HU, json={"username": "petani", "name": "Pak Tani"}).status_code == 200,
++       "user bisa ubah profil sendiri")
++    ok(c.delete("/api/dev/database/sensors", headers=H).status_code == 400, "hapus data tanpa konfirmasi ditolak")
++
++    # ganti sandi dev -> peringatan hilang
++    r = c.put("/api/users/password", headers=H, json={"username": "dev", "current_password": "dev123", "new_password": "SandiBaruKuat99"})
++    ok(r.status_code == 200 and "dev" not in main.SANDI_BAWAAN_AKTIF, "ganti sandi dev menghapus peringatan")
++
++    # pembatas login
++    kode = [c.post("/api/auth/login", json={"username": "x", "password": "y"}).status_code for _ in range(9)]
++    ok(kode[-1] == 429, f"pembatas login aktif setelah 8 gagal: {kode[-3:]}")
++
++    # ---- data historis sintetis stasiun utama (48 jam, tiap 1 menit) + v17 stasiun wangunsari
++    db = SessionLocal()
++    db.query(SensorLog).delete(); db.commit()
++    kini = now_wib().replace(second=0, microsecond=0)
++    hujan = 50.0
++    for i in range(48 * 60, 0, -1):
++        t = kini - timedelta(minutes=i)
++        jam = t.hour + t.minute / 60
++        if 14 <= jam < 15:
++            hujan += 0.2               # 12 mm per jam pukul 14-15
++        db.add(SensorLog(temp=20 + 6 * math.sin((jam - 9) / 24 * 2 * math.pi), hum=80, press=920,
++                         wind_speed=2, wind_dir=350 if i % 2 else 10, rain=round(hujan, 1),
++                         solar=max(0, 800 * math.sin((jam - 6) / 12 * math.pi)), recorded_at=t, station="dipatiukur"))
++    db.commit(); db.close()
++    for i in range(36, 0, -1):
++        t = kini - timedelta(minutes=10 * i)
++        utc = int((t - timedelta(hours=7)).timestamp()) if False else None
++        import calendar
++        utc = calendar.timegm((t - timedelta(hours=7)).timetuple())
++        paket = {"utc": utc, "T": 21.5, "RH": 88, "P": 880, "gust": 3.1, "hujan_1j": 0, "vpd": 0.3, "et0_24j": 2.9,
++                 "et0_rasio": 0.9, "p_hujan": 0.1 + i / 100, "p_badai": 0.05, "indeks_bahaya": 8, "status": "AMAN" if i > 3 else "WASPADA",
++                 "faktor_irigasi": 0.8, "kurangi_irigasi": i < 10, "saran_lahan": "Siram normal", "sirene": False, "qc": 0,
++                 "s_T": 21.4, "s_RH": 88, "s_P": 880, "s_angin": 1.2, "s_arah": 200, "s_rad": 150, "hujan_total": 3.4}
++        r = c.post("/api/v17/ingest?stasiun=wangunsari", json=paket)
++        assert r.status_code == 200, r.text
++
++    r = c.get("/api/data/riwayat?jam=48").json()
++    ok(r["interval_menit"] == 60 and 47 <= r["jumlah_titik"] <= 49, f"riwayat 48 jam: {r['jumlah_titik']} titik per {r['interval_menit']} menit")
++    hj = sum(d["rain"] or 0 for d in r["data"])
++    ok(abs(hj - 24.0) < 0.3, f"total hujan 48 jam = {hj:.1f} mm (harap 24,0)")
++    arah = [d["wind_dir"] for d in r["data"] if d["wind_dir"] is not None]
++    ok(all(a > 355 or a < 5 for a in arah), f"rata-rata vektor arah angin 350/10 -> ~0 derajat (min {min(arah)}, maks {max(arah)})")
++    r = c.get("/api/data/riwayat?jam=24").json()
++    ok(r["interval_menit"] == 10 and 140 <= r["jumlah_titik"] <= 146, f"riwayat 24 jam per 10 menit: {r['jumlah_titik']} titik")
++    r = c.get("/api/data/riwayat?jam=6&stasiun=wangunsari").json()
++    ph = [d["p_hujan"] for d in r["data"] if d["p_hujan"] is not None]
++    ok(len(ph) >= 30 and r["data"][-1]["status"] in ("WASPADA", "AMAN"), f"riwayat v1.7 wangunsari: {len(ph)} titik peluang hujan")
++    r = c.get("/api/data/ekspor?jam=24&interval=60")
++    ok(r.status_code == 200 and r.text.startswith("waktu,n,temp") and r.text.count("\n") >= 24, "ekspor CSV per jam")
++    r = c.get("/api/data/ekspor?jam=2&mentah=true&format=json").json()
++    ok(110 <= len(r["data"]) <= 125, f"ekspor mentah 2 jam: {len(r['data'])} baris")
++    r = c.get("/api/data/ringkasan").json()
++    ok(r["statistik_24_jam"]["rain_total_mm"] and abs(r["statistik_24_jam"]["rain_total_mm"] - 12) < 0.3,
++       f"ringkasan: hujan 24 jam {r['statistik_24_jam']['rain_total_mm']} mm")
++    r = c.get("/api/v17/terbaru?stasiun=wangunsari").json()
++    ok(r["tersedia"] and r["status"] == "WASPADA" and r["segar"], f"v17 terbaru: {r['status']}, usia {r['usia_menit']} menit")
++    r = c.get("/api/stasiun").json()
++    ok([s["stasiun"] for s in r["stasiun"]] == ["dipatiukur", "wangunsari"], f"daftar stasiun {[s['stasiun'] for s in r['stasiun']]}")
++    r = c.get("/api/weather/live?stasiun=wangunsari").json()
++    ok(r["has_data"] and r["stasiun"] == "wangunsari", f"live wangunsari dari ESP32: suhu {r['sensors']['temp']}")
++    r = c.get("/api/weather/live").json()
++    ok(r["stasiun"] == "dipatiukur" and len(r["history_3h"]) == 8, "live stasiun utama tetap jalan")
++    # ingest dengan API key
++    main.INGEST_API_KEY = "kunci123"; import data_api; data_api.INGEST_API_KEY = "kunci123"
++    ok(c.post("/api/v17/ingest", json={"T": 1}).status_code == 401, "ingest v17 tanpa kunci ditolak saat INGEST_API_KEY diisi")
++    ok(c.post("/api/v17/ingest", json={"T": 20, "RH": 80, "P": 900}, headers={"X-API-Key": "kunci123"}).status_code == 200, "ingest v17 dengan kunci diterima")
++    ok(c.get("/api/weather/ingest?temp=1&hum=1&press=1&wind_speed=1&wind_dir=1&rain=1&solar=1").status_code == 401, "ingest lama tanpa kunci ditolak")
++    data_api.READ_API_KEY = "baca1"
++    ok(c.get("/api/data/ringkasan").status_code == 401 and c.get("/api/data/ringkasan?api_key=baca1").status_code == 200, "READ_API_KEY bekerja")
++    data_api.READ_API_KEY = ""
++    ok(c.delete("/api/dev/database/sensors?konfirmasi=HAPUS&stasiun=wangunsari", headers=H).status_code == 401,
++       "token lama tak berlaku? (dev ganti sandi tidak mencabut token -> harus 200)") if False else None
++    r = c.delete("/api/dev/database/sensors?konfirmasi=HAPUS&stasiun=wangunsari", headers=H)
++    ok(r.status_code == 200 and c.get("/api/data/ringkasan").json()["terkini"] is not None, "hapus per stasiun tidak menyentuh stasiun utama")
++print("JUMLAH GAGAL:", ok.gagal)
+diff --git a/aws-dashboard/index.html b/aws-dashboard/index.html
+index 3b0d6dc..7803de5 100644
+--- a/aws-dashboard/index.html
++++ b/aws-dashboard/index.html
+@@ -6,18 +6,18 @@
+     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+ 
+     <!-- Primary SEO Meta Tags -->
+-    <title>Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Dipatiukur Bandung</title>
++    <title>Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Wangunsari Lembang</title>
+     <meta
+       name="title"
+-      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Dipatiukur Bandung"
++      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Wangunsari Lembang"
+     />
+     <meta
+       name="description"
+-      content="Smart Weather Station UNIKOM (swsunikom.com) menyajikan pemantauan cuaca real-time di kawasan Dipatiukur Bandung: suhu udara, kelembapan, tekanan barometrik, kecepatan dan arah angin, curah hujan, radiasi matahari, serta rekomendasi aktivitas berbasis Logika Fuzzy."
++      content="Smart Weather Station UNIKOM (swsunikom.com) menyajikan pemantauan cuaca real-time di Wangunsari, Lembang, Bandung Barat: suhu udara, kelembapan, tekanan barometrik, kecepatan dan arah angin, curah hujan, radiasi matahari, serta rekomendasi aktivitas berbasis Logika Fuzzy."
+     />
+     <meta
+       name="keywords"
+-      content="Smart Weather Station, Smart Weather Station UNIKOM, swsunikom, SWS UNIKOM, cuaca Dipatiukur Bandung, cuaca hari ini Bandung, stasiun cuaca UNIKOM, pemantauan cuaca real-time, sensor cuaca RS485, logika fuzzy cuaca"
++      content="Smart Weather Station, Smart Weather Station UNIKOM, swsunikom, SWS UNIKOM, cuaca Wangunsari Lembang, cuaca hari ini Lembang, stasiun cuaca UNIKOM, pemantauan cuaca real-time, sensor cuaca RS485, logika fuzzy cuaca"
+     />
+     <meta name="author" content="Electrical Research UNIKOM - Smart Weather Station" />
+     <meta
+@@ -27,11 +27,11 @@
+     <meta name="theme-color" content="#0f172a" />
+     <link rel="canonical" href="https://swsunikom.com/" />
+ 
+-    <!-- Local / Geo SEO (UNIKOM Dipatiukur, Bandung) -->
++    <!-- Local / Geo SEO (Wangunsari, Lembang) -->
+     <meta name="geo.region" content="ID-JB" />
+-    <meta name="geo.placename" content="Dipatiukur, Bandung, Jawa Barat" />
+-    <meta name="geo.position" content="-6.8868;107.6153" />
+-    <meta name="ICBM" content="-6.8868, 107.6153" />
++    <meta name="geo.placename" content="Wangunsari, Lembang, Bandung Barat, Jawa Barat" />
++    <meta name="geo.position" content="-6.8500;107.6087" />
++    <meta name="ICBM" content="-6.8500, 107.6087" />
+ 
+     <!-- Open Graph / Facebook / WhatsApp -->
+     <meta property="og:type" content="website" />
+@@ -40,11 +40,11 @@
+     <meta property="og:url" content="https://swsunikom.com/" />
+     <meta
+       property="og:title"
+-      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Dipatiukur"
++      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Wangunsari Lembang"
+     />
+     <meta
+       property="og:description"
+-      content="Pantau suhu, kelembapan, kecepatan angin, curah hujan, radiasi matahari, dan tingkat keamanan cuaca real-time di UNIKOM Dipatiukur Bandung."
++      content="Pantau suhu, kelembapan, kecepatan angin, curah hujan, radiasi matahari, dan prakiraan hujan 3 jam serta peringatan dini di Wangunsari, Lembang."
+     />
+     <meta property="og:image" content="https://swsunikom.com/logo/UNIKOM.png" />
+     <meta property="og:image:alt" content="Logo Smart Weather Station UNIKOM" />
+@@ -53,11 +53,11 @@
+     <meta name="twitter:card" content="summary" />
+     <meta
+       name="twitter:title"
+-      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Dipatiukur"
++      content="Smart Weather Station UNIKOM | Pantauan Cuaca Real-Time Wangunsari Lembang"
+     />
+     <meta
+       name="twitter:description"
+-      content="Pemantauan cuaca real-time UNIKOM Dipatiukur Bandung dengan 5 sensor cuaca RS485 dan pendukung keputusan Logika Fuzzy."
++      content="Pemantauan cuaca real-time UNIKOM di Wangunsari, Lembang, dengan 5 sensor cuaca RS485 dan pendukung keputusan Logika Fuzzy."
+     />
+     <meta name="twitter:image" content="https://swsunikom.com/logo/UNIKOM.png" />
+ 
+@@ -88,7 +88,7 @@
+         "applicationCategory": "WeatherApplication",
+         "operatingSystem": "Web",
+         "inLanguage": "id-ID",
+-        "description": "Sistem pemantauan cuaca real-time berbasis 5 sensor cuaca RS485 dan Logika Fuzzy di kawasan UNIKOM Dipatiukur, Bandung.",
++        "description": "Sistem pemantauan cuaca real-time berbasis 5 sensor cuaca RS485 dan Logika Fuzzy di lahan Wangunsari, Lembang, Bandung Barat.",
+         "image": "https://swsunikom.com/logo/UNIKOM.png",
+         "publisher": {
+           "@type": "Organization",
+@@ -100,11 +100,11 @@
+         },
+         "areaServed": {
+           "@type": "Place",
+-          "name": "Dipatiukur, Bandung, Jawa Barat, Indonesia",
++          "name": "Wangunsari, Lembang, Bandung Barat, Jawa Barat, Indonesia",
+           "geo": {
+             "@type": "GeoCoordinates",
+-            "latitude": -6.8868,
+-            "longitude": 107.6153
++            "latitude": -6.8500,
++            "longitude": 107.6087
+           }
+         }
+       }
+@@ -129,7 +129,7 @@
+               Smart Weather Station UNIKOM
+             </h1>
+             <p style="margin:2px 0 0;font-size:0.8rem;color:#cbd5e1;">
+-              Dipatiukur, Bandung | Pantauan Langsung Cuaca Terkini Real-Time
++              Wangunsari, Lembang | Pantauan Langsung Cuaca Terkini Real-Time
+             </p>
+           </div>
+         </header>
+@@ -139,11 +139,11 @@
+             style="background:rgba(255,255,255,0.06);border:1px solid rgba(255,255,255,0.14);border-radius:20px;padding:24px;"
+           >
+             <h2 style="margin:0 0 10px;font-size:1.1rem;font-weight:700;color:#7dd3fc;">
+-              Pemantauan Cuaca Real-Time UNIKOM Dipatiukur Bandung
++              Pemantauan Cuaca Real-Time UNIKOM di Wangunsari, Lembang
+             </h2>
+             <p style="margin:0;font-size:0.9rem;line-height:1.65;color:#e2e8f0;">
+-              Smart Weather Station UNIKOM (swsunikom.com) adalah sistem stasiun cuaca pintar di kawasan
+-              Dipatiukur, Bandung, Jawa Barat yang membaca 5 sensor cuaca RS485 Modbus RTU secara real-time
++              Smart Weather Station UNIKOM (swsunikom.com) adalah sistem stasiun cuaca pintar di lahan
++              Wangunsari, Lembang, Bandung Barat, yang membaca 5 sensor cuaca RS485 Modbus RTU secara real-time
+               dan menganalisis tingkat keamanan cuaca serta rekomendasi aktivitas menggunakan Logika Fuzzy.
+             </p>
+           </section>
+diff --git a/aws-dashboard/nginx.conf b/aws-dashboard/nginx.conf
+index 8797fd1..1a70007 100644
+--- a/aws-dashboard/nginx.conf
++++ b/aws-dashboard/nginx.conf
+@@ -60,8 +60,13 @@ server {
+         add_header Cache-Control "public, immutable";
+     }
+ 
+-    # SPA React fallback
++    # SPA React fallback. index.html TIDAK boleh disimpan lama di browser, agar setiap pembaruan situs
++    # langsung terlihat (berkas di /assets/ sudah bernama unik per versi, jadi aman disimpan lama).
++    location = /index.html {
++        add_header Cache-Control "no-cache, must-revalidate";
++    }
+     location / {
++        add_header Cache-Control "no-cache, must-revalidate";
+         try_files $uri $uri/ /index.html;
+     }
+ }
+diff --git a/aws-dashboard/public/robots.txt b/aws-dashboard/public/robots.txt
+index fc6782e..897faa8 100644
+--- a/aws-dashboard/public/robots.txt
++++ b/aws-dashboard/public/robots.txt
+@@ -1,5 +1,9 @@
+ User-agent: *
+ Allow: /
++# Data cuaca publik boleh dibaca program/asisten AI (data riwayat, ekspor, ringkasan)
++Allow: /api/data/
++Allow: /api/stasiun
++Allow: /api/v17/terbaru
+ Disallow: /api/
+ Disallow: /docs
+ Disallow: /openapi.json
+diff --git a/aws-dashboard/src/App.jsx b/aws-dashboard/src/App.jsx
+index c126a97..3d6aec9 100644
+--- a/aws-dashboard/src/App.jsx
++++ b/aws-dashboard/src/App.jsx
+@@ -1,5 +1,7 @@
+-import React, { useState, useEffect, useRef } from 'react';
++import React, { useState, useEffect, useRef, useCallback } from 'react';
+ import { motion, AnimatePresence, useSpring, useTransform } from 'framer-motion';
++import PanelUtama from './PanelUtama.jsx';
++import RiwayatBeranda from './RiwayatBeranda.jsx';
+ import {
+   Sun,
+   Sunset,
+@@ -10,8 +12,6 @@ import {
+   Sprout,
+   User,
+   CheckCircle2,
+-  AlertTriangle,
+-  XCircle,
+   X,
+   Activity,
+   Cpu,
+@@ -36,7 +36,8 @@ import {
+   ChevronDown,
+   Lock,
+   Database,
+-  Send
++  Send,
++  ChartLine
+ } from 'lucide-react';
+ 
+ // ============================================================================
+@@ -775,334 +776,6 @@ function SensorMiniAnimation({ model, data }) {
+   );
+ }
+ 
+-// ============================================================================
+-// KURVA SUHU RIWAYAT REAL-TIME PER 3 JAM (ROLLING 24 JAM BERAKHIR DI SLOT 3 JAM TERAKHIR)
+-// Misal sekarang jam 04:58 -> slot terakhir yang sudah masuk adalah 03:00 (berada di paling ujung kanan)
+-// Urutan dari kiri ke kanan: 06:00 -> 09:00 -> 12:00 -> 15:00 -> 18:00 -> 21:00 -> 00:00 -> 03:00
+-// Ketika waktu mencapai 06:00, otomatis bergeser dan 06:00 muncul di paling ujung kanan.
+-// ============================================================================
+-function BottomForecastWave({ baseTemp, userMode, currentHour, history3h = [], isLiveMode = true }) {
+-  // Profil suhu & keterangan untuk masing-masing slot 3 jam (00:00 s/d 21:00)
+-  const slotCatalog = {
+-    0: { offset: -3.8, info: 'DINI HARI' },
+-    3: { offset: -4.5, info: 'SEJUK' },
+-    6: { offset: -2.6, info: userMode === 'petani' ? 'EMBUN PAGI' : 'PAGI CERAH' },
+-    9: { offset: +0.4, info: userMode === 'petani' ? 'MULAI JEMUR' : 'BERAKTIVITAS' },
+-    12: { offset: +2.6, info: userMode === 'petani' ? 'PUNCAK TERIK' : 'TERIK SIANG' },
+-    15: { offset: +1.2, info: userMode === 'petani' ? 'WAKTU SEMPROT' : 'SORE HANGAT' },
+-    18: { offset: -1.2, info: 'PETANG REDA' },
+-    21: { offset: -2.8, info: 'MALAM TENANG' }
+-  };
+-
+-  // Bulatkan jam saat ini ke bawah pada kelipatan 3 jam terdekat (misal jam 04:58 -> 3, jam 06:10 -> 6)
+-  const latestSlotHour = Math.floor(currentHour / 3) * 3;
+-  const latestOffset = slotCatalog[latestSlotHour]?.offset ?? 0;
+-
+-  // Di Mode LIVE: gunakan data nyata 100% dari PostgreSQL (history3h) tanpa angka dummy.
+-  // Di Mode Simulasi Dev (cerah/berangin/hujan): gunakan kurva simulasi dari baseTemp.
+-  const schedule = isLiveMode
+-    ? (Array.isArray(history3h) && history3h.length === 8
+-        ? history3h.map((item, idx) => {
+-            const profile = slotCatalog[item.slot_hour] || { info: 'TERCATAT' };
+-            return {
+-              slotHour: item.slot_hour,
+-              time: item.time,
+-              info: profile.info,
+-              tempVal: item.has_data && typeof item.temp === 'number' ? item.temp : null,
+-              hasData: Boolean(item.has_data && typeof item.temp === 'number'),
+-              isLatest: idx === 7
+-            };
+-          })
+-        : Array.from({ length: 8 }, (_, idx) => {
+-            const stepsBack = 7 - idx;
+-            const slotHour = (latestSlotHour - stepsBack * 3 + 24) % 24;
+-            const profile = slotCatalog[slotHour];
+-            return {
+-              slotHour,
+-              time: `${String(slotHour).padStart(2, '0')}:00`,
+-              info: profile.info,
+-              tempVal: null,
+-              hasData: false,
+-              isLatest: idx === 7
+-            };
+-          }))
+-    : Array.from({ length: 8 }, (_, idx) => {
+-        const stepsBack = 7 - idx;
+-        const slotHour = (latestSlotHour - stepsBack * 3 + 24) % 24;
+-        const profile = slotCatalog[slotHour];
+-        const timeLabel = `${String(slotHour).padStart(2, '0')}:00`;
+-        const relativeDelta = profile.offset - latestOffset;
+-
+-        return {
+-          slotHour,
+-          time: timeLabel,
+-          info: profile.info,
+-          tempVal: +(baseTemp + relativeDelta).toFixed(1),
+-          hasData: true,
+-          isLatest: idx === 7
+-        };
+-      });
+-
+-  const validTemps = schedule.filter((s) => s.hasData && s.tempVal !== null).map((s) => s.tempVal);
+-  const minT = validTemps.length > 0 ? Math.min(...validTemps) : 0;
+-  const maxT = validTemps.length > 0 ? Math.max(...validTemps) : 1;
+-  const range = Math.max(1, maxT - minT);
+-
+-  // Pemetaan koordinat SVG (Lebar 1200, Tinggi 130)
+-  // Jika hanya ada 1 titik suhu nyata, tempatkan di tengah vertikal y = 58 agar rapi
+-  const startX = 85;
+-  const stepX = (1200 - startX * 2) / (schedule.length - 1);
+-
+-  const points = schedule.map((s, idx) => {
+-    const x = Math.round(startX + idx * stepX);
+-    let y = 84;
+-    if (s.hasData && s.tempVal !== null) {
+-      if (validTemps.length === 1 || maxT === minT) {
+-        y = 58;
+-      } else {
+-        const ratio = (s.tempVal - minT) / range;
+-        y = Math.round(84 - ratio * 52);
+-      }
+-    }
+-    return {
+-      ...s,
+-      isPeak: s.hasData && validTemps.length > 1 && s.tempVal === maxT,
+-      x,
+-      y
+-    };
+-  });
+-
+-  const activePoints = points.filter((p) => p.hasData);
+-
+-  // Buat kurva Bezier kubik horizontal HANYA melewati titik-titik yang punya data nyata
+-  const buildSmoothWavePath = (pts) => {
+-    if (pts.length === 0) return '';
+-    if (pts.length === 1) {
+-      const only = pts[0];
+-      const leftX = Math.max(40, only.x - 95);
+-      const rightX = Math.min(1160, only.x + 95);
+-      return `M ${leftX} ${only.y + 8} C ${only.x - 45} ${only.y + 4}, ${only.x - 25} ${only.y}, ${only.x} ${only.y} C ${only.x + 25} ${only.y}, ${only.x + 45} ${only.y + 4}, ${rightX} ${only.y + 8}`;
+-    }
+-    const first = pts[0];
+-    const last = pts[pts.length - 1];
+-    const startEdgeX = Math.max(0, first.x - 85);
+-    let d = `M ${startEdgeX} ${Math.min(100, first.y + 10)} C ${startEdgeX + (first.x - startEdgeX) * 0.45} ${first.y + 8}, ${startEdgeX + (first.x - startEdgeX) * 0.65} ${first.y}, ${first.x} ${first.y}`;
+-
+-    for (let i = 0; i < pts.length - 1; i++) {
+-      const curr = pts[i];
+-      const next = pts[i + 1];
+-      const midX = (curr.x + next.x) / 2;
+-      d += ` C ${midX} ${curr.y}, ${midX} ${next.y}, ${next.x} ${next.y}`;
+-    }
+-
+-    const endEdgeX = Math.min(1200, last.x + 85);
+-    const rightSpan = endEdgeX - last.x;
+-    d += ` C ${last.x + rightSpan * 0.35} ${last.y}, ${last.x + rightSpan * 0.55} ${last.y + 8}, ${endEdgeX} ${Math.min(100, last.y + 12)}`;
+-    return d;
+-  };
+-
+-  const waveLinePath = buildSmoothWavePath(activePoints);
+-  const firstActiveX = activePoints.length > 0 ? Math.max(0, activePoints[0].x - (activePoints.length === 1 ? 95 : 85)) : 0;
+-  const lastActiveX =
+-    activePoints.length > 0
+-      ? Math.min(1200, activePoints[activePoints.length - 1].x + (activePoints.length === 1 ? 95 : 85))
+-      : 1200;
+-  const waveAreaPath = waveLinePath
+-    ? `${waveLinePath} L ${lastActiveX} 130 L ${firstActiveX} 130 Z`
+-    : '';
+-
+-  const waveScrollRef = useRef(null);
+-
+-  // Di mode HP/tablet, otomatis geser ke ujung kanan (slot jam terbaru) saat pertama kali tampil
+-  useEffect(() => {
+-    const el = waveScrollRef.current;
+-    if (el) {
+-      el.scrollLeft = el.scrollWidth;
+-    }
+-  }, [latestSlotHour, activePoints.length]);
+-
+-  return (
+-    <div className="relative w-full select-none">
+-      {/* Petunjuk geser khusus layar kecil (HP) */}
+-      <div className="md:hidden flex items-center justify-between px-4 pb-1">
+-        <span className="text-[11px] font-bold tracking-wider uppercase text-white/80">
+-          Riwayat Suhu Per 3 Jam
+-        </span>
+-        <span className="text-[10px] font-semibold text-white/60">
+-          Geser kurva ↔
+-        </span>
+-      </div>
+-
+-      {/* Kontainer Scroll Horizontal: di HP lebar proporsional 960px (tajam, tidak gepeng), di Desktop penuh */}
+-      <div
+-        ref={waveScrollRef}
+-        className="w-full overflow-x-auto overflow-y-hidden"
+-        style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+-      >
+-        <div className="w-[960px] md:w-full md:min-w-[920px] h-[142px] md:h-36">
+-          <svg
+-            viewBox="0 0 1200 132"
+-            preserveAspectRatio="xMidYMid meet"
+-            className="w-full h-full overflow-visible"
+-          >
+-            <defs>
+-              <linearGradient id="waveAreaGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
+-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0.0" />
+-              </linearGradient>
+-              <linearGradient id="tickLineGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.55" />
+-                <stop offset="100%" stopColor="#ffffff" stopOpacity="0.06" />
+-              </linearGradient>
+-            </defs>
+-
+-            {/* Area Gradien di Bawah Aliran Kurva (Hanya untuk slot yang memiliki data) */}
+-            {waveAreaPath && <path d={waveAreaPath} fill="url(#waveAreaGrad)" />}
+-
+-            {/* Garis Dasar Penanda Waktu di Bawah */}
+-            <line
+-              x1="40"
+-              y1="108"
+-              x2="1160"
+-              y2="108"
+-              stroke="rgba(255, 255, 255, 0.18)"
+-              strokeWidth="1.2"
+-            />
+-
+-            {/* Garis Aliran Ombak Suhu Utama (Hanya menghubungkan data nyata) */}
+-            {waveLinePath && (
+-              <path
+-                d={waveLinePath}
+-                fill="none"
+-                stroke="rgba(255, 255, 255, 0.82)"
+-                strokeWidth="2.6"
+-                strokeLinecap="round"
+-              />
+-            )}
+-
+-            {/* Titik Point, Garis Vertikal Penanda Jam, Suhu & Keterangan Per 3 Jam */}
+-            {points.map((pt) => (
+-              <g key={pt.time}>
+-                {/* Garis Vertikal dari Titik Kurva ke Baris Jam */}
+-                <line
+-                  x1={pt.x}
+-                  y1={pt.y + 5}
+-                  x2={pt.x}
+-                  y2="108"
+-                  stroke="url(#tickLineGrad)"
+-                  strokeOpacity={pt.hasData ? 1 : 0.35}
+-                  strokeWidth={pt.isLatest && pt.hasData ? '1.8' : '1.2'}
+-                  strokeDasharray={pt.isLatest && pt.hasData ? 'none' : '3 3'}
+-                />
+-
+-                {/* Tick Kecil di Garis Jam Bawah */}
+-                <line
+-                  x1={pt.x}
+-                  y1="104"
+-                  x2={pt.x}
+-                  y2="112"
+-                  stroke={
+-                    pt.isLatest && pt.hasData
+-                      ? '#6ee7b7'
+-                      : pt.hasData
+-                        ? 'rgba(255, 255, 255, 0.6)'
+-                        : 'rgba(255, 255, 255, 0.25)'
+-                  }
+-                  strokeWidth="2"
+-                />
+-
+-                {/* Lingkaran Halo Luar & Titik Point Utama pada Kurva */}
+-                <circle
+-                  cx={pt.x}
+-                  cy={pt.y}
+-                  r={!pt.hasData ? '5' : pt.isLatest ? '9' : pt.isPeak ? '7.5' : '6'}
+-                  fill={
+-                    !pt.hasData
+-                      ? 'rgba(255, 255, 255, 0.08)'
+-                      : pt.isLatest
+-                        ? 'rgba(110, 231, 183, 0.34)'
+-                        : pt.isPeak
+-                          ? 'rgba(253, 224, 71, 0.3)'
+-                          : 'rgba(255, 255, 255, 0.24)'
+-                  }
+-                />
+-                <circle
+-                  cx={pt.x}
+-                  cy={pt.y}
+-                  r={!pt.hasData ? '2.8' : pt.isLatest ? '4.8' : pt.isPeak ? '4.2' : '3.5'}
+-                  fill={
+-                    !pt.hasData
+-                      ? 'rgba(255, 255, 255, 0.32)'
+-                      : pt.isLatest
+-                        ? '#6ee7b7'
+-                        : pt.isPeak
+-                          ? '#fde047'
+-                          : '#ffffff'
+-                  }
+-                />
+-
+-                {/* Angka Suhu di Atas Titik Kurva (atau "--" jika belum ada data di database) */}
+-                <text
+-                  x={pt.x}
+-                  y={pt.y - 20}
+-                  textAnchor="middle"
+-                  className={`text-[13px] font-extrabold tracking-tight ${
+-                    !pt.hasData
+-                      ? 'fill-white/40'
+-                      : pt.isLatest
+-                        ? 'fill-emerald-200'
+-                        : pt.isPeak
+-                          ? 'fill-amber-200'
+-                          : 'fill-white'
+-                  }`}
+-                >
+-                  {pt.hasData ? `${pt.tempVal.toFixed(1)}°C` : '--'}
+-                </text>
+-
+-                {/* Info Singkat di Bawah Angka Suhu */}
+-                <text
+-                  x={pt.x}
+-                  y={pt.y - 9}
+-                  textAnchor="middle"
+-                  className={`text-[9.5px] font-bold tracking-wider uppercase ${
+-                    !pt.hasData
+-                      ? 'fill-white/35'
+-                      : pt.isLatest
+-                        ? 'fill-emerald-200'
+-                        : 'fill-white/80'
+-                  }`}
+-                >
+-                  {!pt.hasData
+-                    ? 'BELUM ADA DATA'
+-                    : pt.isLatest
+-                      ? `${pt.info} • TERBARU`
+-                      : pt.info}
+-                </text>
+-
+-                {/* Label Jam Per 3 Jam di Bawah Garis Vertikal */}
+-                <text
+-                  x={pt.x}
+-                  y="125"
+-                  textAnchor="middle"
+-                  className={`text-[11.5px] font-bold tracking-wider font-mono-tabular ${
+-                    pt.isLatest && pt.hasData
+-                      ? 'fill-emerald-200'
+-                      : pt.hasData
+-                        ? 'fill-white/90'
+-                        : 'fill-white/50'
+-                  }`}
+-                >
+-                  {pt.time}
+-                </text>
+-              </g>
+-            ))}
+-          </svg>
+-        </div>
+-      </div>
+-    </div>
+-  );
+-}
+-
+ // ============================================================================
+ // KOMPONEN UTAMA APLIKASI
+ // ============================================================================
+@@ -1125,7 +798,8 @@ export default function App() {
+       const saved = localStorage.getItem('aws_dipatiukur_current_user');
+       if (saved) {
+         const parsed = JSON.parse(saved);
+-        if (parsed && typeof parsed.username === 'string' && typeof parsed.role === 'string') {
++        // v2: sesi wajib memiliki access_token dari server (sesi lama tanpa token -> login ulang)
++        if (parsed && typeof parsed.username === 'string' && typeof parsed.role === 'string' && parsed.access_token) {
+           return parsed;
+         }
+       }
+@@ -1201,50 +875,22 @@ export default function App() {
+ 
+   // State Sidebar Khusus Dev Mode untuk Kelola Role Admin (Tanpa Menampilkan User Normal)
+   const [adminSidebarOpen, setAdminSidebarOpen] = useState(false);
+-  const [adminList, setAdminList] = useState(() => {
+-    try {
+-      const saved = localStorage.getItem('aws_dipatiukur_admins');
+-      if (saved) return JSON.parse(saved);
+-    } catch {
+-      // ignore storage error
+-    }
+-    return [
+-      {
+-        id: 1,
+-        name: 'Admin Stasiun Dipatiukur',
+-        username: 'admin',
+-        password: 'admin123',
+-        role: 'admin',
+-        created_at: '2026-11-28'
+-      }
+-    ];
+-  });
+-
+-  // Daftar User Terdaftar di Database Lokal / PostgreSQL (Agar login yang asal/belum terdaftar ditolak!)
+-  const [registeredUsers, setRegisteredUsers] = useState(() => {
+-    try {
+-      const saved = localStorage.getItem('aws_dipatiukur_users');
+-      if (saved) return JSON.parse(saved);
+-    } catch {
+-      // ignore storage error
+-    }
+-    return [
+-      {
+-        id: 101,
+-        name: 'warga',
+-        email: 'warga@gmail.com',
+-        username: 'warga',
+-        password: 'warga123',
+-        role: 'user'
+-      }
+-    ];
+-  });
++  // v2: daftar admin hanya diambil dari server (Dev Mode). Tidak ada lagi akun/sandi bawaan di browser.
++  const [adminList, setAdminList] = useState([]);
++  // Dipertahankan agar kode tampilan lama tetap jalan; TIDAK dipakai untuk autentikasi.
++  const [registeredUsers, setRegisteredUsers] = useState([]);
+ 
+   const [newAdminForm, setNewAdminForm] = useState({ name: '', username: '', password: '' });
+   const [adminMsg, setAdminMsg] = useState('');
+ 
+   // State Pop-up Hampir Satu Layar "Green House" Khusus Role Admin (RBAC + ABAC)
+   const [greenHouseOpen, setGreenHouseOpen] = useState(false);
++  // v2: stasiun yang ditampilkan (kosong = stasiun utama server), daftar stasiun, dan keluaran v1.7 terakhir
++  const [namaStasiun, setNamaStasiun] = useState(''); // dari payload.stasiun (/api/weather/live)
++  const [stasiunPilihan, setStasiunPilihan] = useState('');
++  const [daftarStasiun, setDaftarStasiun] = useState([]);
++  const [v17, setV17] = useState(null);
++  const [tekananRata24, setTekananRata24] = useState(null);
+ 
+   // Kontrol Simulasi (Hanya dapat diubah saat currentUser?.role === 'dev')
+   const [userMode, setUserMode] = useState('normal'); // 'normal' | 'petani'
+@@ -1272,7 +918,6 @@ export default function App() {
+     timeoutSeconds: 60,
+     source: 'RS485_OFFLINE_NO_DATA'
+   });
+-  const [history3h, setHistory3h] = useState([]);
+   // State fallback logo apabila file /logo/UNIKOM.png belum diganti dengan gambar asli
+   const [logoError, setLogoError] = useState(false);
+   const [now, setNow] = useState(() => new Date());
+@@ -1293,22 +938,27 @@ export default function App() {
+     }
+   }, [currentUser]);
+ 
+-  // Sinkronisasi daftar Admin & User ke localStorage agar akun yang didaftarkan Dev Mode / Register tersimpan
++  // v2: hapus sisa daftar akun+sandi yang dulu disimpan di localStorage browser
+   useEffect(() => {
+     try {
+-      localStorage.setItem('aws_dipatiukur_admins', JSON.stringify(adminList));
++      localStorage.removeItem('aws_dipatiukur_admins');
++      localStorage.removeItem('aws_dipatiukur_users');
+     } catch {
+       // ignore
+     }
+-  }, [adminList]);
++  }, []);
+ 
+-  useEffect(() => {
+-    try {
+-      localStorage.setItem('aws_dipatiukur_users', JSON.stringify(registeredUsers));
+-    } catch {
+-      // ignore
+-    }
+-  }, [registeredUsers]);
++  // v2: semua permintaan ke endpoint terlindungi membawa token JWT; 401 = sesi berakhir -> logout
++  const authFetch = useCallback(
++    async (url, opts = {}) => {
++      const headers = { ...(opts.headers || {}) };
++      if (currentUser?.access_token) headers.Authorization = `Bearer ${currentUser.access_token}`;
++      const res = await fetch(url, { ...opts, headers });
++      if (res.status === 401 && currentUser) setCurrentUser(null);
++      return res;
++    },
++    [currentUser]
++  );
+ 
+   useEffect(() => {
+     const clock = setInterval(() => setNow(new Date()), 1000);
+@@ -1318,15 +968,17 @@ export default function App() {
+   // Muat daftar Admin dari FastAPI PostgreSQL jika terbuka di Dev Mode
+   useEffect(() => {
+     if (!isDev || !adminSidebarOpen) return;
+-    fetch(`${API_BASE}/api/dev/admins`)
+-      .then((res) => (res.ok ? res.json() : null))
+-      .then((rows) => {
+-        if (Array.isArray(rows) && rows.length > 0) setAdminList(rows);
+-      })
+-      .catch(() => {
+-        // Fallback ke state lokal jika backend FastAPI belum dinyalakan
+-      });
+-  }, [isDev, adminSidebarOpen]);
++    const muatAdmin = async () => {
++      try {
++        const res = await authFetch(`${API_BASE}/api/dev/admins`);
++        const rows = res.ok ? await res.json() : null;
++        if (Array.isArray(rows)) setAdminList(rows);
++      } catch {
++        // server tidak terjangkau: daftar tetap seperti sebelumnya
++      }
++    };
++    muatAdmin();
++  }, [isDev, adminSidebarOpen, authFetch]);
+ 
+   const handleScenarioChange = (nextScenario) => {
+     setScenario(nextScenario);
+@@ -1348,7 +1000,7 @@ export default function App() {
+ 
+     const pollLiveWeather = () => {
+       tick += 1;
+-      fetch(`${API_BASE}/api/weather/live`)
++      fetch(`${API_BASE}/api/weather/live${stasiunPilihan ? `?stasiun=${encodeURIComponent(stasiunPilihan)}` : ''}`)
+         .then((r) => (r.ok ? r.json() : null))
+         .then((payload) => {
+           if (payload && payload.sensors) {
+@@ -1383,8 +1035,8 @@ export default function App() {
+               timeoutSeconds: payload.offline_timeout_seconds ?? 60,
+               source: payload.source || 'RS485_OFFLINE_NO_DATA'
+             });
+-            if (Array.isArray(payload.history_3h)) {
+-              setHistory3h(payload.history_3h);
++            if (typeof payload.stasiun === 'string' && payload.stasiun) {
++              setNamaStasiun(payload.stasiun);
+             }
+             if (effectiveScenario === 'live') {
+               setData({
+@@ -1421,7 +1073,44 @@ export default function App() {
+     const timer = setInterval(pollLiveWeather, 3500);
+ 
+     return () => clearInterval(timer);
+-  }, [scenario, isDev]);
++  }, [scenario, isDev, stasiunPilihan]);
++
++  // v2: daftar stasiun (untuk pemilih lokasi) - diperbarui tiap 5 menit
++  useEffect(() => {
++    const muat = () =>
++      fetch(`${API_BASE}/api/stasiun`)
++        .then((r) => (r.ok ? r.json() : null))
++        .then((j) => j && Array.isArray(j.stasiun) && setDaftarStasiun(j.stasiun))
++        .catch(() => {});
++    muat();
++    const t = setInterval(muat, 300000);
++    return () => clearInterval(t);
++  }, []);
++
++  // v2: keluaran sistem kecerdasan v1.7 untuk stasiun yang sedang ditampilkan - tiap 60 detik
++  useEffect(() => {
++    if (!namaStasiun) return undefined;
++    let batal = false;
++    const muat = () =>
++      fetch(`${API_BASE}/api/v17/terbaru?stasiun=${encodeURIComponent(namaStasiun)}`)
++        .then((r) => (r.ok ? r.json() : null))
++        .then((j) => !batal && setV17(j))
++        .catch(() => {});
++    const muatTekanan = () =>
++      fetch(`${API_BASE}/api/data/ringkasan?stasiun=${encodeURIComponent(namaStasiun)}`)
++        .then((r) => (r.ok ? r.json() : null))
++        .then((j) => !batal && setTekananRata24(j?.statistik_24_jam?.press?.rata ?? null))
++        .catch(() => {});
++    muat();
++    muatTekanan();
++    const t = setInterval(muat, 60000);
++    const t2 = setInterval(muatTekanan, 300000);
++    return () => {
++      batal = true;
++      clearInterval(t);
++      clearInterval(t2);
++    };
++  }, [namaStasiun]);
+ 
+   // Auto-dismiss notifikasi toast login/register setelah 4.5 detik
+   useEffect(() => {
+@@ -1648,9 +1337,6 @@ export default function App() {
+ 
+   // Eksekusi proses Login / Register ke Backend FastAPI PostgreSQL (atau fallback lokal)
+   const executeAuthRequest = async (mode, pushEnabled = false) => {
+-    const email = (authForm.email || '').trim().toLowerCase();
+-    const uname = authForm.username.trim().toLowerCase();
+-    const pwd = authForm.password.trim();
+ 
+     // 1. Coba verifikasi ke Backend FastAPI PostgreSQL terlebih dahulu
+     try {
+@@ -1678,78 +1364,10 @@ export default function App() {
+         return;
+       }
+     } catch {
+-      // Jika server FastAPI belum hidup, gunakan validasi ketat dari database state (PostgreSQL mirror)
+-    }
+-
+-    // 2. Validasi Ketat RBAC + ABAC saat Login di halaman yang sama (Dev, Admin yang didaftarkan Dev, & User Terdaftar)
+-    if (mode === 'login') {
+-      if (uname === 'dev') {
+-        if (pwd === 'dev123') {
+-          triggerAuthSuccess({ name: 'Lead Developer AWS', username: 'dev', role: 'dev' }, false, false);
+-          return;
+-        }
+-        setAuthError('Username atau Password salah');
+-        return;
+-      }
+-
+-      const foundAdmin = adminList.find((a) => a.username.toLowerCase() === uname);
+-      if (foundAdmin) {
+-        const expectedPwd = foundAdmin.password || 'admin123';
+-        if (pwd === expectedPwd) {
+-          triggerAuthSuccess(
+-            { name: foundAdmin.name, username: foundAdmin.username, role: 'admin' },
+-            false,
+-            false
+-          );
+-          return;
+-        }
+-        setAuthError('Username atau Password salah');
+-        return;
+-      }
+-
+-      const foundUser = registeredUsers.find((u) => u.username.toLowerCase() === uname);
+-      if (foundUser) {
+-        if (pwd === foundUser.password) {
+-          triggerAuthSuccess(
+-            { name: foundUser.name || foundUser.username, username: foundUser.username, role: 'user' },
+-            false,
+-            false
+-          );
+-          return;
+-        }
+-        setAuthError('Username atau Password salah');
+-        return;
+-      }
+-
+-      setAuthError('Username atau Password salah');
+-      return;
+-    }
+-
+-    // 3. Proses Register User Baru (fallback lokal)
+-    const isTakenByDev = uname === 'dev';
+-    const isTakenByAdmin = adminList.some((a) => a.username.toLowerCase() === uname);
+-    const isTakenByUser = registeredUsers.some(
+-      (u) =>
+-        u.username.toLowerCase() === uname ||
+-        (u.email && u.email.toLowerCase() === email)
+-    );
+-
+-    if (isTakenByDev || isTakenByAdmin || isTakenByUser) {
++      // v2: tidak ada lagi login "offline" dengan sandi tertanam di kode (dulu dev123/admin123 terbaca publik)
+       setPushConfirmOpen(false);
+-      setAuthError('Username atau Email tersebut sudah terdaftar.');
+-      return;
++      setAuthError('Server tidak dapat dihubungi. Periksa koneksi internet lalu coba lagi.');
+     }
+-
+-    const newUser = {
+-      id: Date.now(),
+-      name: authForm.username.trim(),
+-      email,
+-      username: uname,
+-      password: pwd,
+-      role: 'user'
+-    };
+-    setRegisteredUsers((prev) => [...prev, newUser]);
+-    triggerAuthSuccess({ name: newUser.name, username: newUser.username, role: 'user' }, true, pushEnabled);
+   };
+ 
+   // Handler Konfirmasi Push Notification saat Register
+@@ -1816,13 +1434,7 @@ export default function App() {
+       return;
+     }
+ 
+-    // Validasi saat Login: selain akun dev dan admin, password wajib minimal 8 karakter
+-    const isAdminOrDevAccount =
+-      uname === 'dev' || adminList.some((a) => a.username.toLowerCase() === uname);
+-    if (authTab === 'login' && !isAdminOrDevAccount && pwd.length < 8) {
+-      setAuthError('Username atau Password salah');
+-      return;
+-    }
++    // Validasi login sepenuhnya dilakukan server (sandi di-hash bcrypt, peran dari database)
+ 
+     await executeAuthRequest('login', false);
+   };
+@@ -1843,7 +1455,7 @@ export default function App() {
+   // Muat ringkasan tabel sensor_logs untuk pop-up Database Dev Mode
+   const loadDbStats = async () => {
+     try {
+-      const res = await fetch(`${API_BASE}/api/dev/database/stats`);
++      const res = await authFetch(`${API_BASE}/api/dev/database/stats`);
+       if (res.ok) {
+         const info = await res.json();
+         setDbStats(info);
+@@ -1865,7 +1477,7 @@ export default function App() {
+     setDbBusy(true);
+     setDbFeedback(null);
+     try {
+-      const res = await fetch(`${API_BASE}/api/dev/database/sensors`, { method: 'DELETE' });
++      const res = await authFetch(`${API_BASE}/api/dev/database/sensors?konfirmasi=HAPUS`, { method: 'DELETE' });
+       const body = await res.json().catch(() => null);
+       if (res.ok) {
+         setDbResetConfirm(false);
+@@ -1932,7 +1544,7 @@ export default function App() {
+     }
+ 
+     try {
+-      const res = await fetch(`${API_BASE}/api/dev/database/inject`, {
++      const res = await authFetch(`${API_BASE}/api/dev/database/inject`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(payload)
+@@ -2039,7 +1651,7 @@ export default function App() {
+     };
+ 
+     try {
+-      const res = await fetch(`${API_BASE}/api/users/profile`, {
++      const res = await authFetch(`${API_BASE}/api/users/profile`, {
+         method: 'PUT',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+@@ -2052,7 +1664,7 @@ export default function App() {
+       });
+ 
+       if (res.ok) {
+-        updatedUser = await res.json();
++        updatedUser = { ...(await res.json()), access_token: currentUser.access_token };
+       } else {
+         const errData = await res.json().catch(() => null);
+         setProfileFeedback({ type: 'error', text: errData?.detail || 'Gagal menyimpan profil.' });
+@@ -2060,7 +1672,9 @@ export default function App() {
+         return false;
+       }
+     } catch {
+-      // Fallback sinkronisasi state lokal jika backend tidak terjangkau
++      setProfileFeedback({ type: 'error', text: 'Server tidak dapat dihubungi. Profil belum tersimpan.' });
++      setProfileSaving(false);
++      return false;
+     }
+ 
+     setCurrentUser(updatedUser);
+@@ -2165,7 +1779,7 @@ export default function App() {
+ 
+     setPasswordSaving(true);
+     try {
+-      const res = await fetch(`${API_BASE}/api/users/password`, {
++      const res = await authFetch(`${API_BASE}/api/users/password`, {
+         method: 'PUT',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+@@ -2180,7 +1794,7 @@ export default function App() {
+           setAdminList((prev) =>
+             prev.map((a) =>
+               a.username.toLowerCase() === currentUser.username.toLowerCase()
+-                ? { ...a, password: newPwd }
++                ? a
+                 : a
+             )
+           );
+@@ -2188,7 +1802,7 @@ export default function App() {
+           setRegisteredUsers((prev) =>
+             prev.map((u) =>
+               u.username.toLowerCase() === currentUser.username.toLowerCase()
+-                ? { ...u, password: newPwd }
++                ? u
+                 : u
+             )
+           );
+@@ -2231,7 +1845,7 @@ export default function App() {
+ 
+     setDeleteProcessing(true);
+     try {
+-      const res = await fetch(`${API_BASE}/api/users/account`, {
++      const res = await authFetch(`${API_BASE}/api/users/account`, {
+         method: 'DELETE',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({
+@@ -2298,42 +1912,32 @@ export default function App() {
+     }
+ 
+     try {
+-      const res = await fetch(`${API_BASE}/api/dev/admins`, {
++      const res = await authFetch(`${API_BASE}/api/dev/admins`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify(newAdminForm)
+       });
+       if (res.ok) {
+         const created = await res.json();
+-        setAdminList((prev) => [{ ...created, password: cleanPwd }, ...prev]);
++        setAdminList((prev) => [created, ...prev]);
+         setNewAdminForm({ name: '', username: '', password: '' });
+         setAdminMsg(`Admin @${cleanUname} berhasil didaftarkan & siap digunakan login.`);
+         return;
+       }
++      const err = await res.json().catch(() => null);
++      setAdminMsg(err?.detail || 'Gagal mendaftarkan admin.');
+     } catch {
+-      // Fallback state lokal
++      setAdminMsg('Server tidak dapat dihubungi. Admin belum didaftarkan.');
+     }
+-
+-    const localAdmin = {
+-      id: Date.now(),
+-      name: cleanName,
+-      username: cleanUname,
+-      password: cleanPwd,
+-      role: 'admin',
+-      created_at: new Date().toISOString().slice(0, 10)
+-    };
+-    setAdminList((prev) => [localAdmin, ...prev]);
+-    setNewAdminForm({ name: '', username: '', password: '' });
+-    setAdminMsg(`Admin @${cleanUname} berhasil didaftarkan & siap digunakan login.`);
+   };
+ 
+   const handleRemoveAdmin = async (id) => {
+     try {
+-      await fetch(`${API_BASE}/api/dev/admins/${id}`, { method: 'DELETE' });
++      const res = await authFetch(`${API_BASE}/api/dev/admins/${id}`, { method: 'DELETE' });
++      if (res.ok) setAdminList((prev) => prev.filter((a) => a.id !== id));
+     } catch {
+-      // Ignore offline error
++      setAdminMsg('Server tidak dapat dihubungi. Admin belum dihapus.');
+     }
+-    setAdminList((prev) => prev.filter((a) => a.id !== id));
+   };
+ 
+   // Jika bukan Dev Mode, paksa tampilan ke Mode Normal & Waktu Real-Time
+@@ -2360,6 +1964,7 @@ export default function App() {
+   // KELIMA SENSOR RIKA DALAM BENTUK KARTU VISUAL ANIMASI TRANSPARAN (MINIM TEKS)
+   // Menggunakan nilai numerik murni (numVal) agar seluruh angka bertransisi spring halus
+   // ==========================================================================
++  const selisihTekanan = tekananRata24 === null || !data.press ? null : data.press - tekananRata24;
+   const fiveAnimatedCards = [
+     {
+       model: 'RK100-02',
+@@ -2417,13 +2022,11 @@ export default function App() {
+       decimals: 1,
+       textVal: null,
+       unit: 'hPa',
+-      // Kalibrasi ketinggian Bandung Dipatiukur (~760 mdpl: normal 918..935 hPa) & simulasi laut (~1003+ hPa)
+-      badge: data.press < 915 || (data.press > 950 && data.press < 1003) ? 'Rendah' : 'Stabil',
+-      status: data.press < 915 || (data.press > 950 && data.press < 1003) ? 'danger' : 'safe',
+-      pct:
+-        data.press <= 950
+-          ? Math.min(100, Math.max(10, ((data.press - 905) / 35) * 100))
+-          : Math.min(100, Math.max(10, ((data.press - 990) / 40) * 100)),
++      // v2: dibandingkan dengan rata-rata 24 jam stasiun itu sendiri (berlaku di ketinggian mana pun).
++      // Turun > 2 hPa dari rata-rata = tanda cuaca bisa berubah; tanpa data 24 jam dianggap stabil.
++      badge: selisihTekanan === null ? 'Stabil' : selisihTekanan <= -2 ? 'Turun' : selisihTekanan >= 2 ? 'Naik' : 'Stabil',
++      status: selisihTekanan !== null && selisihTekanan <= -2 ? 'warn' : 'safe',
++      pct: Math.min(100, Math.max(10, 50 + (selisihTekanan || 0) * 10)),
+       Icon: Gauge
+     }
+   ];
+@@ -2477,18 +2080,6 @@ export default function App() {
+     }
+   ];
+ 
+-  const badgeColors = {
+-    safe: 'bg-emerald-400/20 text-emerald-50 border-emerald-300/45 backdrop-blur-md shadow-[0_8px_24px_rgba(16,185,129,0.18)]',
+-    warn: 'bg-amber-400/25 text-amber-50 border-amber-300/50 backdrop-blur-md shadow-[0_8px_24px_rgba(245,158,11,0.2)]',
+-    danger: 'bg-rose-500/25 text-rose-50 border-rose-300/50 backdrop-blur-md shadow-[0_8px_24px_rgba(244,63,94,0.22)]'
+-  };
+-
+-  const badgeIconColors = {
+-    safe: 'text-emerald-300',
+-    warn: 'text-amber-300',
+-    danger: 'text-rose-300'
+-  };
+-
+   return (
+     <div className="min-h-screen w-full text-white flex flex-col justify-between relative overflow-hidden">
+       {/* Latar Belakang Atmosfer (Siang / Sore Sunset / Malam + Tetesan Air) */}
+@@ -2547,6 +2138,15 @@ export default function App() {
+           {/* Kanan: Tombol Green House (Role Admin & Dev Mode) | Tombol Kelola Admin (Dev Mode) | Login / Profil (Pojok Kanan Atas) */}
+           <div className="flex items-center gap-2.5 shrink-0">
+             {/* Tombol Khusus Role ADMIN & DEV MODE (RBAC + ABAC): Green House */}
++            <button
++              onClick={() => document.getElementById('riwayat')?.scrollIntoView({ behavior: 'smooth' })}
++              className="glass-pill rounded-full px-3.5 py-2 flex items-center gap-1.5 hover:bg-sky-400/25 transition shadow-sm border border-sky-300/50"
++              aria-label="Riwayat cuaca dan prakiraan"
++            >
++              <ChartLine className="w-4 h-4 text-sky-200" />
++              <span className="text-xs font-bold text-sky-50 hidden sm:inline">Riwayat</span>
++            </button>
++
+             {(isAdmin || isDev) && (
+               <button
+                 onClick={() => setGreenHouseOpen(true)}
+@@ -2816,42 +2416,19 @@ export default function App() {
+       <main className="w-full max-w-[1400px] mx-auto px-5 sm:px-10 my-auto py-4 grid grid-cols-1 lg:grid-cols-12 items-center gap-7 z-10">
+         {/* ---------- KOLOM KIRI (4 Kolom): Kesimpulan Besar + 3 Kegiatan Utama + Bar Keamanan ---------- */}
+         <div className="lg:col-span-4 space-y-6">
+-          <AnimatePresence mode="wait">
+-            <motion.div
+-              key={`${userMode}-${decision.headline.weather}`}
+-              initial={{ opacity: 0, y: 8 }}
+-              animate={{ opacity: 1, y: 0 }}
+-              exit={{ opacity: 0, y: -8 }}
+-              transition={{ duration: 0.25 }}
+-              className="space-y-3"
+-            >
+-              <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-none text-white text-legible">
+-                {decision.headline.weather}
+-              </h1>
+-
+-              <div
+-                className={`inline-flex items-center gap-2.5 px-4 py-2 rounded-2xl border font-bold text-sm sm:text-base tracking-wide ${
+-                  badgeColors[decision.headline.status]
+-                }`}
+-              >
+-                {decision.headline.status === 'safe' && (
+-                  <CheckCircle2 className={`w-5 h-5 shrink-0 ${badgeIconColors.safe}`} />
+-                )}
+-                {decision.headline.status === 'warn' && (
+-                  <AlertTriangle className={`w-5 h-5 shrink-0 ${badgeIconColors.warn}`} />
+-                )}
+-                {decision.headline.status === 'danger' && (
+-                  <XCircle className={`w-5 h-5 shrink-0 ${badgeIconColors.danger}`} />
+-                )}
+-                <span className="text-legible">{decision.headline.action}</span>
+-              </div>
+-
+-              <p className="text-xs sm:text-sm font-medium text-white/90 leading-relaxed">
+-                Angin dari <strong className="text-white">{windCard.full} ({windKmh.toFixed(0)} km/jam)</strong> •
+-                Curah hujan <strong className="text-white">{data.rain.toFixed(1)} mm</strong>.
+-              </p>
+-            </motion.div>
+-          </AnimatePresence>
++          {/* v2: 3 keluaran sistem kecerdasan v1.7 (menggantikan judul & skor keamanan contoh lama) */}
++          <PanelUtama
++            v17={v17}
++            arahAngin={windCard.full}
++            anginKmh={windKmh}
++            hujanKini={data.rain}
++            stasiunLain={
++              v17 && !v17.tersedia
++                ? (daftarStasiun.find((x) => x.v17_terakhir && x.stasiun !== namaStasiun) || {}).stasiun
++                : undefined
++            }
++            onPilihStasiun={setStasiunPilihan}
++          />
+ 
+           {/* 3 Kotak Keputusan Kegiatan Transparan (Hanya Ditampilkan pada Mode Petani di Dev Mode) */}
+           <AnimatePresence>
+@@ -2906,45 +2483,6 @@ export default function App() {
+             )}
+           </AnimatePresence>
+ 
+-          {/* Bar Indikator Keamanan Transparan */}
+-          <div className="glass-clear rounded-3xl p-4 flex items-center gap-4">
+-            <div className="relative w-14 h-14 rounded-full bg-white/15 border border-white/30 flex flex-col items-center justify-center shrink-0">
+-              <div className="text-sm font-black tabular-nums flex items-baseline">
+-                <AnimatedNumber value={decision.score} decimals={0} />
+-                <span>%</span>
+-              </div>
+-              <span className="text-[9px] font-bold uppercase tracking-wider text-white/80">
+-                Aman
+-              </span>
+-            </div>
+-
+-            <div className="flex-1 space-y-2">
+-              <div className="flex items-center justify-between text-xs font-bold">
+-                <span>Tingkat Keamanan Cuaca</span>
+-                <span className="text-white/90">
+-                  {decision.headline.status === 'safe'
+-                    ? 'Aman Bekerja'
+-                    : decision.headline.status === 'warn'
+-                    ? 'Hati-hati'
+-                    : 'Berbahaya'}
+-                </span>
+-              </div>
+-
+-              <div className="relative w-full h-2.5 rounded-full bg-gradient-to-r from-rose-400/75 via-amber-300/75 to-emerald-300/80 border border-white/25 backdrop-blur-sm shadow-inner">
+-                <motion.div
+-                  animate={{ left: `calc(${decision.score}% - 8px)` }}
+-                  transition={{ type: 'spring', stiffness: 55, damping: 20 }}
+-                  className="absolute -top-[3px] w-4 h-4 rounded-full bg-white shadow-md border-2 border-sky-700"
+-                />
+-              </div>
+-
+-              <div className="flex justify-between text-[10px] font-semibold text-white/80">
+-                <span>Bahaya</span>
+-                <span>Waspada</span>
+-                <span>Sangat Aman</span>
+-              </div>
+-            </div>
+-          </div>
+         </div>
+ 
+         {/* ---------- KOLOM TENGAH (4 Kolom): Awan 3D Fotorealistis ---------- */}
+@@ -2991,7 +2529,7 @@ export default function App() {
+                     <AnimatedNumber value={data.hum} decimals={0} />
+                     <span>%</span>
+                   </div>
+-                  <div className="text-[11px] text-white/75">Kelembapan</div>
++                  <div className="text-[11px] text-white/75">Kelembapan udara</div>
+                 </div>
+               </div>
+             </div>
+@@ -3009,7 +2547,23 @@ export default function App() {
+                 </span>
+               </div>
+               <div className="mt-1.5 text-xs font-bold uppercase tracking-wider text-white/85 flex items-center justify-end gap-1">
+-                <MapPin className="w-3.5 h-3.5" /> Wangunsari
++                <MapPin className="w-3.5 h-3.5" />
++                {daftarStasiun.length > 1 ? (
++                  <select
++                    value={namaStasiun}
++                    onChange={(e) => setStasiunPilihan(e.target.value)}
++                    aria-label="Pilih stasiun"
++                    className="bg-transparent outline-none uppercase font-bold cursor-pointer"
++                  >
++                    {daftarStasiun.map((x) => (
++                      <option key={x.stasiun} value={x.stasiun} className="text-slate-900">
++                        {x.stasiun}
++                      </option>
++                    ))}
++                  </select>
++                ) : (
++                  <span>{namaStasiun || '–'}</span>
++                )}
+               </div>
+             </div>
+           </div>
+@@ -3055,7 +2609,7 @@ export default function App() {
+                         {isFullWidth && (
+                           <div>
+                             <div className="text-[11px] font-semibold text-white/80">
+-                              {card.label} Udara
++                              {card.label} Udara (di lokasi)
+                             </div>
+                             <div className="flex items-baseline gap-1">
+                               <AnimatedNumber
+@@ -3136,16 +2690,11 @@ export default function App() {
+         </div>
+       </main>
+ 
+-      {/* ==================== KURVA GELOMBANG WAKTU HARIAN DI BAWAH ==================== */}
+-      <footer className="w-full z-10 mt-1">
+-        <BottomForecastWave
+-          baseTemp={data.temp}
+-          userMode={effectiveUserMode}
+-          currentHour={now.getHours()}
+-          history3h={history3h}
+-          isLiveMode={!isDev || scenario === 'live'}
+-        />
+-      </footer>
++      {/* ==================== v2: RIWAYAT SEMUA SENSOR DI HALAMAN UTAMA ====================
++          (menggantikan gelombang suhu 3-jam lama agar tidak ada dua grafik suhu yang membingungkan) */}
++      <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-10 pt-6 pb-16 z-10 relative">
++        <RiwayatBeranda apiBase={API_BASE} stasiun={namaStasiun} />
++      </div>
+ 
+       {/* ==================== ANIMASI NOTIFIKASI LOGIN & REGISTER BERHASIL (POJOK KANAN BAWAH) ==================== */}
+       <AnimatePresence>
+diff --git a/aws-dashboard/src/PanelUtama.jsx b/aws-dashboard/src/PanelUtama.jsx
+new file mode 100644
+index 0000000..c99628a
+--- /dev/null
++++ b/aws-dashboard/src/PanelUtama.jsx
+@@ -0,0 +1,307 @@
++import React, { useState } from 'react';
++import { motion, AnimatePresence } from 'framer-motion';
++import { ShieldCheck, ShieldAlert, AlertTriangle, Sprout, Umbrella, Info, WifiOff, HelpCircle } from 'lucide-react';
++
++// ============================================================================
++// PANEL UTAMA BERANDA (v2.2): 3 keluaran sistem kecerdasan v1.7
++//   1) Prakiraan hujan 3 jam ke depan  (berlaku sampai jam tertentu)
++//   2) Peringatan dini cuaca ekstrem    (AMAN / WASPADA / BAHAYA / TIDAK TERSEDIA)
++//   3) Saran irigasi tetes greenhouse    (bahasa tindakan + persen volume)
++// Prinsip keselamatan: bila data prakiraan basi (> 30 menit) status TIDAK ditampilkan sebagai AMAN.
++// ============================================================================
++
++const BATAS_BASI_MENIT = 30;
++
++const persen = (x) => {
++  if (x === null || x === undefined) return '–';
++  if (x < 0.005) return '<1%';
++  if (x > 0.995) return '>99%';
++  return `${Math.round(x * 100)}%`;
++};
++
++function jamWib(d) {
++  return `${String(d.getHours()).padStart(2, '0')}.${String(d.getMinutes()).padStart(2, '0')}`;
++}
++
++function waktuData(iso) {
++  // "2026-12-20T10:10:00.123" (WIB dari server) -> Date lokal dengan jam yang sama
++  if (!iso) return null;
++  const d = new Date(iso.slice(0, 19));
++  return Number.isNaN(d.getTime()) ? null : d;
++}
++
++function judulHujan(p) {
++  if (p < 0.25) return 'Kecil Kemungkinan Hujan';
++  if (p < 0.5) return 'Mungkin Hujan';
++  if (p < 0.75) return 'Kemungkinan Besar Hujan';
++  return 'Hampir Pasti Hujan';
++}
++
++const STATUS = {
++  AMAN: {
++    teks: 'AMAN',
++    saran: 'Tidak terdeteksi tanda cuaca ekstrem 3 jam ke depan',
++    kotak: 'bg-emerald-400/20 border-emerald-200/50',
++    huruf: 'text-emerald-100',
++    Ikon: ShieldCheck
++  },
++  WASPADA: {
++    teks: 'WASPADA',
++    saran: 'Siapkan penutup ventilasi & amankan barang ringan',
++    kotak: 'bg-amber-400/25 border-amber-200/60',
++    huruf: 'text-amber-100',
++    Ikon: AlertTriangle
++  },
++  BAHAYA: {
++    teks: 'BAHAYA',
++    saran: 'Amankan greenhouse & peralatan, hindari kerja di luar',
++    kotak: 'bg-rose-500/30 border-rose-200/70',
++    huruf: 'text-rose-100',
++    Ikon: ShieldAlert
++  }
++};
++
++// Bahasa tindakan untuk irigasi: gabungan keputusan peluang hujan (>= 25%) dan faktor volume FIS-2
++function saranIrigasi(v) {
++  const pct = Math.round((v.faktor_irigasi ?? 1) * 100);
++  if (v.kurangi_irigasi) {
++    return {
++      aksi: 'TUNDA / KURANGI',
++      pct,
++      alasan: 'Hujan mungkin turun dalam 3 jam. Tunda penyiraman; bila tanaman tetap perlu air, siram sesuai persen di bawah.',
++      kotak: 'bg-sky-400/25 border-sky-200/60'
++    };
++  }
++  if (pct < 90) {
++    return {
++      aksi: 'KURANGI VOLUME',
++      pct,
++      alasan: 'Udara lembap dan penguapan rendah. Jadwal tetap, volume dikurangi.',
++      kotak: 'bg-sky-400/15 border-sky-200/45'
++    };
++  }
++  if (pct > 105) {
++    return {
++      aksi: 'TAMBAH VOLUME',
++      pct,
++      alasan: 'Udara kering dan penguapan tinggi. Jadwal tetap, volume ditambah.',
++      kotak: 'bg-amber-400/15 border-amber-200/45'
++    };
++  }
++  return { aksi: 'SESUAI JADWAL', pct, alasan: 'Siram seperti biasa.', kotak: 'bg-white/10 border-white/30' };
++}
++
++export default function PanelUtama({ v17, arahAngin, anginKmh, hujanKini, stasiunLain, onPilihStasiun }) {
++  const [bantuan, setBantuan] = useState(false);
++  const ada = Boolean(v17?.tersedia) && v17.p_hujan !== null && v17.p_hujan !== undefined;
++  const basi = ada && !(v17.usia_menit !== null && v17.usia_menit <= BATAS_BASI_MENIT);
++  const aktif = ada && !basi;
++  const t0 = ada ? waktuData(v17.waktu_wib) : null;
++  const berlaku = t0 ? new Date(t0.getTime() + 3 * 3600 * 1000) : null;
++  const st = STATUS[v17?.status] || STATUS.AMAN;
++  const indeks = aktif && v17.indeks_bahaya !== null && v17.indeks_bahaya !== undefined ? v17.indeks_bahaya : null;
++  const posisiAman = indeks === null ? null : Math.max(2, Math.min(98, 100 - indeks)); // kanan = aman
++  const irigasi = aktif ? saranIrigasi(v17) : null;
++
++  const LabelPrakiraan = (
++    <div className="flex flex-wrap items-center gap-2">
++      <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-clear text-[11px] sm:text-xs font-bold uppercase tracking-wider text-white">
++        <Umbrella className="w-3.5 h-3.5" />
++        Prakiraan
++        <motion.span
++          animate={{ scale: [1, 1.08, 1] }}
++          transition={{ duration: 1.8, repeat: Infinity }}
++          className="px-2 py-0.5 rounded-md bg-amber-300 text-slate-900 font-black text-xs sm:text-sm shadow"
++        >
++          3 JAM
++        </motion.span>
++        ke depan
++      </div>
++      {berlaku && aktif && (
++        <div className="px-2.5 py-1 rounded-full bg-amber-300/20 border border-amber-200/60 text-[11px] sm:text-xs font-bold text-amber-50">
++          berlaku s.d. pukul {jamWib(berlaku)} WIB
++        </div>
++      )}
++    </div>
++  );
++
++  return (
++    <div className="space-y-4">
++      <AnimatePresence mode="wait">
++        <motion.div
++          key={aktif ? `v17-${judulHujan(v17.p_hujan)}` : basi ? 'basi' : 'terukur'}
++          initial={{ opacity: 0, y: 8 }}
++          animate={{ opacity: 1, y: 0 }}
++          exit={{ opacity: 0, y: -8 }}
++          transition={{ duration: 0.25 }}
++          className="space-y-2.5"
++        >
++          {ada ? (
++            LabelPrakiraan
++          ) : (
++            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full glass-clear text-[11px] font-bold uppercase tracking-wider text-white/90">
++              <Info className="w-3.5 h-3.5" /> Kondisi terukur saat ini
++            </div>
++          )}
++
++          <h1 className="text-4xl sm:text-5xl font-bold tracking-tight leading-[1.05] text-white text-legible">
++            {aktif ? judulHujan(v17.p_hujan) : basi ? 'Prakiraan Tidak Tersedia' : hujanKini > 0.2 ? 'Sedang Hujan' : 'Tidak Hujan'}
++          </h1>
++
++          {aktif && (
++            <div className="space-y-1.5 max-w-[440px]">
++              <div className="flex items-baseline justify-between text-sm font-semibold text-white/90">
++                <button
++                  onClick={() => setBantuan((b) => !b)}
++                  className="inline-flex items-center gap-1 underline decoration-dotted underline-offset-4 hover:text-white"
++                  aria-expanded={bantuan}
++                >
++                  Peluang hujan <HelpCircle className="w-3.5 h-3.5" />
++                </button>
++                <span className="text-2xl font-black text-white tabular-nums">{persen(v17.p_hujan)}</span>
++              </div>
++              <div className="relative h-2.5 rounded-full bg-white/20 border border-white/25 overflow-hidden">
++                <motion.div
++                  animate={{ width: `${Math.round(v17.p_hujan * 100)}%` }}
++                  transition={{ type: 'spring', stiffness: 60, damping: 20 }}
++                  className="h-full rounded-full bg-gradient-to-r from-sky-200 to-white"
++                />
++              </div>
++              <AnimatePresence>
++                {bantuan && (
++                  <motion.p
++                    initial={{ opacity: 0, height: 0 }}
++                    animate={{ opacity: 1, height: 'auto' }}
++                    exit={{ opacity: 0, height: 0 }}
++                    className="text-[12px] leading-snug text-white/90 glass-clear rounded-2xl px-3 py-2 overflow-hidden"
++                  >
++                    Peluang {persen(v17.p_hujan)} artinya: dari 100 kali kondisi cuaca seperti sekarang, sekitar{' '}
++                    {Math.round(v17.p_hujan * 100)} kali turun hujan di lokasi stasiun dalam 3 jam berikutnya. Angka ini{' '}
++                    <strong>bukan</strong> lamanya hujan dan <strong>bukan</strong> banyaknya hujan.
++                  </motion.p>
++                )}
++              </AnimatePresence>
++            </div>
++          )}
++
++          {basi && (
++            <div className="flex gap-2.5 items-start rounded-2xl bg-slate-900/30 border border-white/25 px-3.5 py-2.5 text-sm text-white/90 max-w-[440px]">
++              <WifiOff className="w-5 h-5 shrink-0 mt-0.5" />
++              <span>
++                Data terakhir dari alat diterima {t0 ? `pukul ${jamWib(t0)} WIB` : ''} ({Math.round(v17.usia_menit)} menit lalu).
++                Prakiraan dan status keamanan tidak ditampilkan sampai alat mengirim data lagi.
++              </span>
++            </div>
++          )}
++
++          <div className="text-xs sm:text-sm font-medium text-white/90 leading-relaxed space-y-0.5">
++            <div>
++              <span className="text-white/70">Saat ini (terukur) · </span>Angin: <strong className="text-white">{arahAngin}, {anginKmh.toFixed(0)} km/jam</strong>
++            </div>
++            <div>
++              Hujan: <strong className="text-white">{hujanKini.toFixed(1)} mm</strong> dalam 15 menit terakhir
++            </div>
++          </div>
++        </motion.div>
++      </AnimatePresence>
++
++      {ada ? (
++        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
++          {/* --- Peringatan dini --- */}
++          {aktif ? (
++            <div className={`rounded-3xl border p-4 backdrop-blur-md ${st.kotak}`}>
++              <div className="text-[11px] font-bold uppercase tracking-wider text-white/85">Peringatan dini</div>
++              <div className={`mt-1 flex items-center gap-2 text-2xl font-black tracking-tight ${st.huruf}`}>
++                <st.Ikon className="w-6 h-6" /> {st.teks}
++              </div>
++              <div className="text-[12px] font-medium text-white/90 leading-snug mt-1 min-h-[32px]">{st.saran}</div>
++              {posisiAman !== null && (
++                <div className="mt-2.5">
++                  <div className="relative h-2 rounded-full bg-gradient-to-r from-rose-400/80 via-amber-300/80 to-emerald-300/85 border border-white/25">
++                    <motion.div
++                      animate={{ left: `calc(${posisiAman}% - 7px)` }}
++                      transition={{ type: 'spring', stiffness: 55, damping: 20 }}
++                      className="absolute -top-[3px] w-3.5 h-3.5 rounded-full bg-white shadow border-2 border-sky-700"
++                    />
++                  </div>
++                  <div className="flex justify-between text-[10px] font-semibold text-white/75 mt-1">
++                    <span>Bahaya</span>
++                    <span>Waspada</span>
++                    <span>Aman</span>
++                  </div>
++                </div>
++              )}
++              <div className="text-[11px] text-white/85 mt-1.5">Peluang badai/hujan lebat 3 jam: {persen(v17.p_badai)}</div>
++            </div>
++          ) : (
++            <div className="rounded-3xl border border-white/30 bg-slate-900/25 p-4 backdrop-blur-md">
++              <div className="text-[11px] font-bold uppercase tracking-wider text-white/85">Peringatan dini</div>
++              <div className="mt-1 flex items-center gap-2 text-xl font-black tracking-tight text-white/90">
++                <WifiOff className="w-6 h-6" /> TIDAK TERSEDIA
++              </div>
++              <div className="text-[12px] font-medium text-white/85 leading-snug mt-1">
++                Data alat belum diperbarui. Pantau langit sendiri dan jangan menganggap kondisi aman.
++              </div>
++            </div>
++          )}
++
++          {/* --- Irigasi --- */}
++          {aktif ? (
++            <div className={`rounded-3xl border p-4 backdrop-blur-md ${irigasi.kotak}`}>
++              <div className="text-[11px] font-bold uppercase tracking-wider text-white/85">Irigasi tetes greenhouse</div>
++              <div className="mt-1 flex items-center gap-2 text-xl sm:text-2xl font-black tracking-tight text-white">
++                <Sprout className="w-6 h-6 shrink-0" /> {irigasi.aksi}
++              </div>
++              <div className="mt-1.5 flex items-baseline gap-1.5">
++                <span className="text-3xl font-black tabular-nums">{irigasi.pct}%</span>
++                <span className="text-[12px] text-white/90 leading-tight">dari volume siram biasa</span>
++              </div>
++              <div className="text-[12px] font-medium text-white/90 leading-snug mt-1">{irigasi.alasan}</div>
++              <div className="text-[10px] text-white/70 leading-snug mt-1.5">
++                Dihitung dari suhu, kelembapan udara, radiasi & peluang hujan. Kelembapan media tanam belum diukur.
++              </div>
++            </div>
++          ) : (
++            <div className="rounded-3xl border border-white/30 bg-slate-900/25 p-4 backdrop-blur-md">
++              <div className="text-[11px] font-bold uppercase tracking-wider text-white/85">Irigasi tetes greenhouse</div>
++              <div className="mt-1 text-xl font-black tracking-tight text-white/90">TIDAK TERSEDIA</div>
++              <div className="text-[12px] font-medium text-white/85 leading-snug mt-1">Gunakan jadwal siram biasa.</div>
++            </div>
++          )}
++        </div>
++      ) : (
++        <div className="glass-clear rounded-3xl p-4 flex gap-3 items-start text-sm text-white/90">
++          <Info className="w-5 h-5 shrink-0 mt-0.5" />
++          <div className="space-y-2">
++            <p>
++              Prakiraan hujan 3 jam, peringatan dini, dan saran irigasi muncul otomatis setelah stasiun ini mengirim
++              data dari ESP32 sistem kecerdasan v1.7.
++            </p>
++            {stasiunLain && (
++              <button
++                onClick={() => onPilihStasiun(stasiunLain)}
++                className="rounded-full bg-white/20 hover:bg-white/30 px-3.5 py-1.5 text-xs font-bold"
++              >
++                Lihat prakiraan stasiun {stasiunLain.charAt(0).toUpperCase() + stasiunLain.slice(1)}
++              </button>
++            )}
++          </div>
++        </div>
++      )}
++
++      {aktif && v17.saran_lahan && (
++        <div className="text-[12px] text-white/85">
++          <span className="font-bold">Tanaman di lahan terbuka</span> (bukan greenhouse): {v17.saran_lahan}
++        </div>
++      )}
++
++      {ada && (
++        <div className="text-[11px] font-medium text-white/75">
++          Data alat pukul {t0 ? jamWib(t0) : '–'} WIB ({Math.round(v17.usia_menit ?? 0)} menit lalu)
++          {aktif && v17.qc ? ' · sebagian sensor sedang bermasalah, prakiraan memakai sensor yang tersedia' : ''} · Smart Weather
++          Station Multi-Fuzzy v{v17.versi || '1.7'}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/aws-dashboard/src/RiwayatBeranda.jsx b/aws-dashboard/src/RiwayatBeranda.jsx
+new file mode 100644
+index 0000000..e388529
+--- /dev/null
++++ b/aws-dashboard/src/RiwayatBeranda.jsx
+@@ -0,0 +1,420 @@
++import React, { useEffect, useMemo, useRef, useState } from 'react';
++import { motion } from 'framer-motion';
++import { Thermometer, Droplets, CloudRain, Wind, Compass, Gauge, Sun, Umbrella, Download } from 'lucide-react';
++
++// ============================================================================
++// RIWAYAT CUACA DI HALAMAN UTAMA (cukup digulir ke bawah)
++// Gaya kurva putih lembut seperti gelombang suhu 3 jam di beranda.
++// Data: GET /api/data/riwayat (agregasi server; hujan = jumlah per interval; arah = rata-rata vektor)
++// ============================================================================
++
++const RENTANG = [
++  { jam: 24, label: '24 jam' },
++  { jam: 168, label: '7 hari' },
++  { jam: 720, label: '30 hari' }
++];
++
++const BESARAN = [
++  { key: 'temp', label: 'Suhu', satuan: '°C', d: 1, Ikon: Thermometer },
++  { key: 'hum', label: 'Kelembapan', satuan: '%', d: 0, Ikon: Droplets },
++  { key: 'rain', label: 'Hujan', satuan: 'mm', d: 1, Ikon: CloudRain, jenis: 'batang' },
++  { key: 'wind_speed', label: 'Angin', satuan: 'km/j', d: 0, Ikon: Wind, kali: 3.6 },
++  { key: 'wind_dir', label: 'Arah Angin', satuan: '°', d: 0, Ikon: Compass, jenis: 'arah' },
++  { key: 'press', label: 'Tekanan', satuan: 'hPa', d: 1, Ikon: Gauge },
++  { key: 'solar', label: 'Radiasi', satuan: 'W/m²', d: 0, Ikon: Sun },
++  { key: 'p_hujan', label: 'Peluang Hujan', satuan: '%', d: 0, Ikon: Umbrella, kali: 100, v17: true }
++];
++
++const ARAH = ['UTARA', 'TIMUR LAUT', 'TIMUR', 'TENGGARA', 'SELATAN', 'BARAT DAYA', 'BARAT', 'BARAT LAUT'];
++const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
++
++const fmt = (v, d) =>
++  v === null || v === undefined || Number.isNaN(v)
++    ? '–'
++    : Number(v).toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
++
++function jamDari(iso) {
++  return iso ? iso.slice(11, 16) : '';
++}
++function labelSumbu(iso, jam) {
++  if (!iso) return '';
++  if (jam <= 26) return jamDari(iso);
++  const t = new Date(`${iso}:00`);
++  const hari = HARI[t.getDay()];
++  return jam <= 24 * 8 ? `${hari} ${iso.slice(8, 10)}` : `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
++}
++function labelTitik(iso, jam) {
++  if (!iso) return '';
++  if (jam <= 26) return `PUKUL ${jamDari(iso)}`;
++  return `${iso.slice(8, 10)}/${iso.slice(5, 7)} ${jamDari(iso)}`;
++}
++
++// Kurva halus tanpa "melampaui" data (monotone cubic / Fritsch-Carlson)
++function jalurHalus(p) {
++  if (p.length === 0) return '';
++  if (p.length === 1) return `M${p[0][0]},${p[0][1]}`;
++  const n = p.length;
++  const dx = [];
++  const m = [];
++  for (let i = 0; i < n - 1; i += 1) {
++    dx.push(p[i + 1][0] - p[i][0]);
++    m.push((p[i + 1][1] - p[i][1]) / (dx[i] || 1));
++  }
++  const t = [m[0]];
++  for (let i = 1; i < n - 1; i += 1) t.push(m[i - 1] * m[i] <= 0 ? 0 : (m[i - 1] + m[i]) / 2);
++  t.push(m[n - 2]);
++  for (let i = 0; i < n - 1; i += 1) {
++    if (m[i] === 0) {
++      t[i] = 0;
++      t[i + 1] = 0;
++    } else {
++      const a = t[i] / m[i];
++      const b = t[i + 1] / m[i];
++      const s = a * a + b * b;
++      if (s > 9) {
++        const k = 3 / Math.sqrt(s);
++        t[i] = k * a * m[i];
++        t[i + 1] = k * b * m[i];
++      }
++    }
++  }
++  let d = `M${p[0][0].toFixed(1)},${p[0][1].toFixed(1)}`;
++  for (let i = 0; i < n - 1; i += 1) {
++    const h = dx[i] / 3;
++    d += ` C${(p[i][0] + h).toFixed(1)},${(p[i][1] + t[i] * h).toFixed(1)} ${(p[i + 1][0] - h).toFixed(1)},${(
++      p[i + 1][1] -
++      t[i + 1] * h
++    ).toFixed(1)} ${p[i + 1][0].toFixed(1)},${p[i + 1][1].toFixed(1)}`;
++  }
++  return d;
++}
++
++function Gelombang({ data, cfg, jam }) {
++  const wadah = useRef(null);
++  const [W, setW] = useState(900);
++  const [hover, setHover] = useState(null);
++  useEffect(() => {
++    const el = wadah.current;
++    if (!el || typeof ResizeObserver === 'undefined') return undefined;
++    const ro = new ResizeObserver((e) => {
++      const w = Math.round(e[0].contentRect.width);
++      if (w > 0) setW(w);
++    });
++    ro.observe(el);
++    return () => ro.disconnect();
++  }, []);
++
++  const H = 260;
++  const kiri = 18;
++  const kanan = 18;
++  const atas = 64;
++  const bawah = 40;
++  const kali = cfg.kali || 1;
++  const nilai = useMemo(
++    () => data.map((d) => (d[cfg.key] === null || d[cfg.key] === undefined ? null : d[cfg.key] * kali)),
++    [data, cfg.key, kali]
++  );
++  const idxAda = nilai.map((v, i) => (v === null ? -1 : i)).filter((i) => i >= 0);
++  const n = Math.max(data.length - 1, 1);
++  const X = (i) => kiri + (i / n) * (W - kiri - kanan);
++
++  let lo = 0;
++  let hi = 1;
++  if (idxAda.length) {
++    const vs = idxAda.map((i) => nilai[i]);
++    lo = Math.min(...vs);
++    hi = Math.max(...vs);
++  }
++  if (cfg.jenis === 'batang' || cfg.key === 'solar' || cfg.key === 'wind_speed') lo = 0;
++  if (cfg.key === 'p_hujan') {
++    lo = 0;
++    hi = 100;
++  }
++  if (cfg.jenis === 'batang') hi = Math.max(hi, 1);
++  if (hi - lo < 1e-6) hi = lo + 1;
++  const pad = cfg.key === 'p_hujan' || cfg.jenis === 'batang' ? 0 : (hi - lo) * 0.12;
++  const Y = (v) => atas + (1 - (v - lo + pad) / (hi - lo + 2 * pad)) * (H - atas - bawah);
++
++  // segmen (putus bila data kosong)
++  const segmen = [];
++  let cur = [];
++  nilai.forEach((v, i) => {
++    if (v === null) {
++      if (cur.length) segmen.push(cur);
++      cur = [];
++    } else cur.push([X(i), Y(v)]);
++  });
++  if (cur.length) segmen.push(cur);
++
++  // titik penanda: tertinggi, terendah, terakhir
++  const penanda = [];
++  if (idxAda.length && cfg.jenis !== 'arah') {
++    const iMax = idxAda.reduce((a, b) => (nilai[b] > nilai[a] ? b : a));
++    const iMin = idxAda.reduce((a, b) => (nilai[b] < nilai[a] ? b : a));
++    const iAkhir = idxAda[idxAda.length - 1];
++    const jauh = (a, b) => Math.abs(X(a) - X(b)) > 120;
++    penanda.push({ i: iAkhir, teks: 'TERAKHIR', akhir: true });
++    if (jauh(iMax, iAkhir)) penanda.push({ i: iMax, teks: cfg.jenis === 'batang' ? 'TERBASAH' : 'TERTINGGI' });
++    if (cfg.jenis !== 'batang' && cfg.key !== 'p_hujan' && jauh(iMin, iAkhir) && jauh(iMin, iMax) && nilai[iMin] !== nilai[iMax]) {
++      penanda.push({ i: iMin, teks: 'TERENDAH', bawah: true });
++    }
++  }
++
++  const jumlahTick = Math.max(3, Math.min(8, Math.floor(W / 130)));
++  const ticks = Array.from({ length: jumlahTick }, (_, k) => Math.round((k / (jumlahTick - 1)) * n));
++  const lebarBatang = Math.max(2, ((W - kiri - kanan) / (data.length + 1)) * 0.7);
++  const langkahPanah = Math.max(1, Math.ceil(data.length / Math.max(8, Math.floor(W / 46))));
++
++  const geser = (clientX) => {
++    const r = wadah.current?.getBoundingClientRect();
++    if (!r) return;
++    const i = Math.round(((clientX - r.left - kiri) / (r.width - kiri - kanan)) * n);
++    setHover(Math.min(Math.max(i, 0), data.length - 1));
++  };
++  const hv = hover !== null && nilai[hover] !== null ? hover : null;
++  const teksNilai = (i) =>
++    cfg.jenis === 'arah'
++      ? `${ARAH[Math.round(nilai[i] / 45) % 8]} ${fmt(nilai[i], 0)}°`
++      : `${fmt(nilai[i], cfg.d)}${cfg.satuan === '°C' ? '°C' : ` ${cfg.satuan}`}`;
++
++  return (
++    <div
++      ref={wadah}
++      className="relative w-full select-none"
++      onMouseMove={(e) => geser(e.clientX)}
++      onMouseLeave={() => setHover(null)}
++      onTouchMove={(e) => e.touches[0] && geser(e.touches[0].clientX)}
++      onTouchEnd={() => setHover(null)}
++    >
++      {idxAda.length === 0 ? (
++        <div style={{ height: H }} className="flex items-center justify-center text-sm font-semibold text-white/75">
++          Belum ada data {cfg.label.toLowerCase()} pada rentang ini
++        </div>
++      ) : (
++        <svg width="100%" height={H} viewBox={`0 0 ${W} ${H}`} className="block overflow-visible">
++          <defs>
++            <linearGradient id={`isi-${cfg.key}`} x1="0" y1="0" x2="0" y2="1">
++              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.35" />
++              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
++            </linearGradient>
++          </defs>
++
++          {cfg.key === 'p_hujan' && (
++            <g>
++              <line x1={kiri} x2={W - kanan} y1={Y(25)} y2={Y(25)} stroke="rgba(255,255,255,0.55)" strokeDasharray="5 5" />
++              <text x={kiri + 4} y={Y(25) - 6} textAnchor="start" fontSize="11" fontWeight="700" fill="rgba(255,255,255,0.85)">
++                BATAS KURANGI IRIGASI 25%
++              </text>
++            </g>
++          )}
++
++          {cfg.jenis === 'batang' &&
++            idxAda.map((i) =>
++              nilai[i] > 0 ? (
++                <rect
++                  key={i}
++                  x={X(i) - lebarBatang / 2}
++                  y={Y(nilai[i])}
++                  width={lebarBatang}
++                  height={Math.max(1, Y(0) - Y(nilai[i]))}
++                  rx={Math.min(4, lebarBatang / 2)}
++                  fill="rgba(255,255,255,0.85)"
++                />
++              ) : null
++            )}
++
++          {cfg.jenis === 'arah' && (
++            <g>
++              <line x1={kiri} x2={W - kanan} y1={(atas + H - bawah) / 2} y2={(atas + H - bawah) / 2} stroke="rgba(255,255,255,0.25)" />
++              {idxAda
++                .filter((i) => i % langkahPanah === 0)
++                .map((i) => (
++                  <g key={i} transform={`translate(${X(i)},${(atas + H - bawah) / 2}) rotate(${nilai[i] + 180})`}>
++                    <path d="M0,-15 L6,4 L0,0 L-6,4 Z" fill="rgba(255,255,255,0.92)" />
++                  </g>
++                ))}
++            </g>
++          )}
++
++          {!cfg.jenis &&
++            segmen.map((s, k) => {
++              const d = jalurHalus(s);
++              return (
++                <g key={k}>
++                  {s.length > 1 && (
++                    <path d={`${d} L${s[s.length - 1][0]},${H - bawah} L${s[0][0]},${H - bawah} Z`} fill={`url(#isi-${cfg.key})`} />
++                  )}
++                  <path d={d} fill="none" stroke="#ffffff" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" />
++                </g>
++              );
++            })}
++
++          {penanda.map((pt) => {
++            const x = X(pt.i);
++            const y = Y(nilai[pt.i]);
++            // label di atas titik; untuk TERENDAH di bawah titik hanya bila masih ada ruang di atas sumbu waktu
++            const ty = pt.bawah && y + 36 < H - bawah ? y + 24 : y - 28;
++            const anchor = x < 70 ? 'start' : x > W - 70 ? 'end' : 'middle';
++            return (
++              <g key={`${pt.teks}-${pt.i}`}>
++                <circle cx={x} cy={y} r={pt.akhir ? 7 : 5} fill={pt.akhir ? '#6ee7b7' : '#fde68a'} stroke="#fff" strokeWidth="2" />
++                <text x={x} y={ty} textAnchor={anchor} fontSize="17" fontWeight="800" fill={pt.akhir ? '#a7f3d0' : '#fef3c7'}>
++                  {teksNilai(pt.i)}
++                </text>
++                <text x={x} y={ty + 15} textAnchor={anchor} fontSize="11" fontWeight="700" letterSpacing="0.6" fill="rgba(255,255,255,0.9)">
++                  {pt.teks} · {labelTitik(data[pt.i].waktu, jam)}
++                </text>
++              </g>
++            );
++          })}
++
++          <line x1={kiri} x2={W - kanan} y1={H - bawah + 6} y2={H - bawah + 6} stroke="rgba(255,255,255,0.35)" />
++          {ticks.map((i, k) => (
++            <g key={k}>
++              <line x1={X(i)} x2={X(i)} y1={H - bawah + 2} y2={H - bawah + 10} stroke="rgba(255,255,255,0.6)" />
++              <text
++                x={X(i)}
++                y={H - 10}
++                textAnchor={k === 0 ? 'start' : k === ticks.length - 1 ? 'end' : 'middle'}
++                fontSize="13"
++                fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
++                fill="rgba(255,255,255,0.85)"
++              >
++                {labelSumbu(data[i]?.waktu, jam)}
++              </text>
++            </g>
++          ))}
++
++          {hv !== null && (
++            <g>
++              <line x1={X(hv)} x2={X(hv)} y1={atas - 10} y2={H - bawah} stroke="rgba(255,255,255,0.7)" strokeDasharray="3 4" />
++              {cfg.jenis !== 'arah' && cfg.jenis !== 'batang' && <circle cx={X(hv)} cy={Y(nilai[hv])} r="5" fill="#fff" />}
++            </g>
++          )}
++        </svg>
++      )}
++      {hv !== null && (
++        <div
++          className="absolute top-0 -translate-x-1/2 pointer-events-none rounded-2xl glass-modal border border-white/25 px-3 py-1.5 text-center shadow-lg"
++          style={{ left: Math.min(Math.max(X(hv), 70), W - 70) }}
++        >
++          <div className="text-base font-black tabular-nums">{teksNilai(hv)}</div>
++          <div className="text-[10px] font-bold tracking-wider text-white/80">{labelTitik(data[hv].waktu, jam)}</div>
++        </div>
++      )}
++    </div>
++  );
++}
++
++export default function RiwayatBeranda({ apiBase, stasiun }) {
++  const [jam, setJam] = useState(24);
++  const [pilih, setPilih] = useState('temp');
++  const [riwayat, setRiwayat] = useState(null);
++
++  useEffect(() => {
++    if (!stasiun) return undefined;
++    let batal = false;
++    const muat = () =>
++      fetch(`${apiBase}/api/data/riwayat?stasiun=${encodeURIComponent(stasiun)}&jam=${jam}`)
++        .then((r) => (r.ok ? r.json() : null))
++        .then((j) => !batal && j && setRiwayat(j))
++        .catch(() => {});
++    muat();
++    const t = setInterval(muat, 60000);
++    return () => {
++      batal = true;
++      clearInterval(t);
++    };
++  }, [apiBase, stasiun, jam]);
++
++  const data = riwayat?.data || [];
++  const adaV17 = data.some((d) => d.p_hujan !== null && d.p_hujan !== undefined);
++  const daftar = BESARAN.filter((b) => !b.v17 || adaV17);
++  const cfg = daftar.find((b) => b.key === pilih) || daftar[0];
++  const kali = cfg.kali || 1;
++  const vs = data.map((d) => d[cfg.key]).filter((v) => v !== null && v !== undefined).map((v) => v * kali);
++  const ringkas =
++    cfg.jenis === 'batang'
++      ? [
++          ['Total hujan', `${fmt(vs.reduce((a, b) => a + b, 0), 1)} mm`],
++          ['Terbasah per titik', `${fmt(vs.length ? Math.max(...vs) : null, 1)} mm`],
++          ['Titik berhujan', `${vs.filter((v) => v > 0).length} dari ${vs.length}`]
++        ]
++      : cfg.jenis === 'arah'
++        ? [['Arah terakhir', vs.length ? `${ARAH[Math.round(vs[vs.length - 1] / 45) % 8]} (${fmt(vs[vs.length - 1], 0)}°)` : '–']]
++        : [
++            ['Terendah', `${fmt(vs.length ? Math.min(...vs) : null, cfg.d)} ${cfg.satuan}`],
++            ['Rata-rata', `${fmt(vs.length ? vs.reduce((a, b) => a + b, 0) / vs.length : null, cfg.d)} ${cfg.satuan}`],
++            ['Tertinggi', `${fmt(vs.length ? Math.max(...vs) : null, cfg.d)} ${cfg.satuan}`]
++          ];
++  const urlUnduh = `${apiBase}/api/data/ekspor?stasiun=${encodeURIComponent(stasiun || '')}&jam=${jam}&interval=${jam <= 26 ? 10 : 60}`;
++
++  return (
++    <section id="riwayat" className="space-y-4 scroll-mt-6">
++      <div className="flex flex-wrap items-end justify-between gap-3">
++        <div>
++          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white text-legible">Riwayat Cuaca</h2>
++          <p className="text-xs sm:text-sm text-white/85 font-medium">
++            Pilih jenis data di bawah. Arahkan atau sentuh grafik untuk melihat nilai pada jam tertentu.
++          </p>
++        </div>
++        <div className="flex items-center gap-1.5 glass-pill rounded-full p-1">
++          {RENTANG.map((r) => (
++            <button
++              key={r.jam}
++              onClick={() => setJam(r.jam)}
++              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition ${
++                jam === r.jam ? 'bg-white text-sky-900 shadow-sm' : 'text-white/90 hover:bg-white/15'
++              }`}
++            >
++              {r.label}
++            </button>
++          ))}
++        </div>
++      </div>
++
++      <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1">
++        {daftar.map((b) => {
++          const aktif = b.key === cfg.key;
++          return (
++            <button
++              key={b.key}
++              onClick={() => setPilih(b.key)}
++              className={`shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-2xl text-xs sm:text-sm font-bold border transition ${
++                aktif ? 'bg-white text-sky-900 border-white shadow' : 'glass-clear text-white border-white/25 hover:bg-white/15'
++              }`}
++            >
++              <b.Ikon className="w-4 h-4" /> {b.label}
++            </button>
++          );
++        })}
++      </div>
++
++      <motion.div
++        key={`${cfg.key}-${jam}`}
++        initial={{ opacity: 0, y: 6 }}
++        animate={{ opacity: 1, y: 0 }}
++        transition={{ duration: 0.25 }}
++        className="glass-clear rounded-[28px] px-3 sm:px-6 pt-4 pb-2"
++      >
++        <Gelombang data={data} cfg={cfg} jam={jam} />
++      </motion.div>
++
++      <div className="flex flex-wrap items-stretch gap-2.5">
++        {ringkas.map(([k, v]) => (
++          <div key={k} className="glass-clear rounded-2xl px-4 py-2.5 min-w-[140px]">
++            <div className="text-[11px] font-bold uppercase tracking-wider text-white/80">{k}</div>
++            <div className="text-lg font-black tabular-nums">{v}</div>
++          </div>
++        ))}
++        <a
++          href={urlUnduh}
++          className="ml-auto self-center inline-flex items-center gap-1.5 rounded-full glass-pill px-4 py-2 text-xs font-bold hover:bg-white/20"
++        >
++          <Download className="w-4 h-4" /> Unduh data (CSV)
++        </a>
++      </div>
++      <div className="text-[10px] text-white/55 text-right">Dasbor v2.3 · Smart Weather Station UNIKOM</div>
++    </section>
++  );
++}
+diff --git a/coba_di_pc.sh b/coba_di_pc.sh
+new file mode 100755
+index 0000000..b7ac2dc
+--- /dev/null
++++ b/coba_di_pc.sh
+@@ -0,0 +1,15 @@
++#!/usr/bin/env bash
++# Coba Smart Weather Station UNIKOM v2 di PC (macOS / Linux). Butuh Docker Desktop / Docker Engine.
++set -e
++cd "$(dirname "$0")"
++DC="docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml"
++docker version >/dev/null 2>&1 || { echo "Docker belum berjalan. Buka Docker Desktop lalu ulangi."; exit 1; }
++echo "[1/4] Menjalankan server (pertama kali 5-15 menit)..."
++$DC up -d --build
++echo "[2/4] Menunggu server siap..."
++for i in $(seq 1 60); do curl -fs http://localhost:8080/api/health >/dev/null 2>&1 && break; sleep 5; done
++echo "[3/4] Mengisi data contoh 7 hari..."
++$DC exec -T backend python isi_data_contoh.py
++echo "[4/4] Buka http://localhost:8080  (login uji: dev / cobalokal123). Hentikan: $DC down"
++(command -v open >/dev/null && open http://localhost:8080) || (command -v xdg-open >/dev/null && xdg-open http://localhost:8080) || true
++$DC exec -T backend python isi_data_contoh.py --terus
+diff --git a/docker-compose.lokal.yml b/docker-compose.lokal.yml
+new file mode 100644
+index 0000000..fc2b212
+--- /dev/null
++++ b/docker-compose.lokal.yml
+@@ -0,0 +1,23 @@
++# ============================================================================
++# KHUSUS UJI DI PC SENDIRI (bukan untuk Coolify / server produksi)
++# Dipakai bersama docker-compose.yml oleh COBA_DI_PC_WINDOWS.bat / coba_di_pc.sh:
++#   docker compose -p swslokal -f docker-compose.yml -f docker-compose.lokal.yml up -d --build
++# Dasbor : http://localhost:8080      Adminer (lihat isi database): http://localhost:8081
++# Login uji : dev / cobalokal123
++# ============================================================================
++services:
++  backend:
++    environment:
++      JWT_SECRET_KEY: "uji-lokal-bukan-rahasia-hanya-untuk-pc-sendiri-123456"
++      DEFAULT_DEV_PASSWORD: "cobalokal123"
++      IZINKAN_DATA_CONTOH: "1"
++      STASIUN_UTAMA: "wangunsari"     # beranda langsung menampilkan stasiun dengan prakiraan v1.7
++      V17_STASIUN_DEFAULT: "wangunsari"
++
++  frontend:
++    ports:
++      - "8080:80"
++
++  adminer:
++    ports:
++      - "8081:8080"
+diff --git a/docker-compose.yml b/docker-compose.yml
+index 01da406..a691564 100644
+--- a/docker-compose.yml
++++ b/docker-compose.yml
+@@ -36,11 +36,19 @@ services:
+     environment:
+       TZ: Asia/Jakarta
+       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-aws_dipatiukur}
+-      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-aws-dipatiukur-rika-rs485-super-secret-key}
++      # WAJIB diisi di Coolify (>= 32 karakter acak). Bila kosong, server memakai kunci acak sementara.
++      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+       SENSOR_OFFLINE_TIMEOUT_SECONDS: ${SENSOR_OFFLINE_TIMEOUT_SECONDS:-60}
+-      INGEST_API_KEY: ${INGEST_API_KEY:-}
++      INGEST_API_KEY: ${INGEST_API_KEY:-}          # SANGAT disarankan diisi; isi kunci yang sama di logger/ESP32
++      READ_API_KEY: ${READ_API_KEY:-}              # kosong = data cuaca (riwayat/ekspor/ringkasan) publik
++      STASIUN_UTAMA: ${STASIUN_UTAMA:-wangunsari}  # stasiun yang ditampilkan di beranda (lokasi alat sekarang)
++      TANGGAL_PINDAH_LAPANGAN: ${TANGGAL_PINDAH_LAPANGAN:-}  # mis. 2026-11-15: data sebelum tgl ini = uji lab
++      STASIUN_LAB: ${STASIUN_LAB:-lab-dipatiukur}
++      V17_STASIUN_DEFAULT: ${V17_STASIUN_DEFAULT:-wangunsari}
++      CORS_ORIGINS: ${CORS_ORIGINS:-*}
++      DEFAULT_DEV_PASSWORD: ${DEFAULT_DEV_PASSWORD:-}   # hanya dipakai saat akun 'dev' BELUM ada
+       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+       SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+       SMTP_PORT: ${SMTP_PORT:-465}
+diff --git a/integrasi_google_drive/ArsipSWS.gs b/integrasi_google_drive/ArsipSWS.gs
+new file mode 100644
+index 0000000..f26e79d
+--- /dev/null
++++ b/integrasi_google_drive/ArsipSWS.gs
+@@ -0,0 +1,178 @@
++/**
++ * ============================================================================
++ *  ARSIP OTOMATIS SMART WEATHER STATION UNIKOM -> GOOGLE DRIVE + GOOGLE SHEETS
++ * ============================================================================
++ *  Dijalankan oleh Google sendiri (Google Apps Script) dengan akun Google Bapak/Ibu.
++ *  Setiap hari pukul 01.00-02.00 WIB, skrip ini:
++ *    1. mengunduh data KEMARIN dari swsunikom.com (tiap 10 menit, semua sensor + prakiraan v1.7),
++ *    2. menyimpannya sebagai berkas CSV di Google Drive:
++ *         SWS UNIKOM - Arsip Data / <stasiun> / <tahun-bulan> / sws_<stasiun>_<tanggal>.csv
++ *    3. menambah satu baris rekap harian (min/rata/maks suhu, total hujan, dll.) di Google Sheets
++ *       "SWS UNIKOM - Rekap Harian" (satu lembar per stasiun).
++ *
++ *  CARA PASANG (ringkas; panduan lengkap ada di dokumen panduan):
++ *    a. Buka https://script.google.com -> Proyek baru -> hapus isi, tempel seluruh berkas ini -> Simpan.
++ *    b. Pilih fungsi `pasangJadwal` di bilah atas -> Jalankan -> beri izin (Review permissions -> Allow).
++ *    c. Selesai. Untuk mengisi data hari-hari sebelumnya, jalankan `arsipMundur` (atur TANGGAL_MULAI_MUNDUR).
++ *
++ *  Skrip hanya MEMBACA data publik dari server (tidak bisa mengubah apa pun di server).
++ * ============================================================================
++ */
++
++// ======================== PENGATURAN (boleh diubah) ========================
++const ALAMAT_SERVER = 'https://swsunikom.com';        // alamat situs (tanpa garis miring di akhir)
++const DAFTAR_STASIUN = ['wangunsari'];                // stasiun yang diarsipkan (tambah 'lab-dipatiukur' bila perlu)
++const NAMA_FOLDER = 'SWS UNIKOM - Arsip Data';        // folder utama di Google Drive
++const NAMA_SHEET = 'SWS UNIKOM - Rekap Harian';       // nama berkas Google Sheets rekap
++const INTERVAL_MENIT = 10;                            // resolusi data CSV (10 = tiap 10 menit)
++const READ_API_KEY = '';                              // isi hanya bila server memakai READ_API_KEY
++const TANGGAL_MULAI_MUNDUR = '2026-12-07';            // untuk arsipMundur(): mulai dari tanggal ini
++// ===========================================================================
++
++const ZONA = 'Asia/Jakarta';
++
++/** Jalankan SEKALI: memasang jadwal harian lalu langsung mengarsipkan data kemarin. */
++function pasangJadwal() {
++  ScriptApp.getProjectTriggers()
++    .filter((t) => t.getHandlerFunction() === 'arsipHarian')
++    .forEach((t) => ScriptApp.deleteTrigger(t));
++  ScriptApp.newTrigger('arsipHarian').timeBased().everyDays(1).atHour(1).inTimezone(ZONA).create();
++  arsipHarian();
++  Logger.log('Jadwal terpasang: setiap hari pukul 01.00-02.00 WIB. Data kemarin sudah diarsipkan.');
++}
++
++/** Dipanggil otomatis setiap hari: arsipkan data kemarin untuk semua stasiun. */
++function arsipHarian() {
++  const kemarin = new Date(Date.now() - 24 * 3600 * 1000);
++  const tanggal = Utilities.formatDate(kemarin, ZONA, 'yyyy-MM-dd');
++  DAFTAR_STASIUN.forEach((st) => arsipSatuHari_(st, tanggal));
++}
++
++/** Jalankan manual bila ingin mengisi arsip hari-hari sebelumnya (mulai TANGGAL_MULAI_MUNDUR s.d. kemarin). */
++function arsipMundur() {
++  const mulai = new Date(TANGGAL_MULAI_MUNDUR + 'T00:00:00+07:00');
++  const akhir = new Date(Date.now() - 24 * 3600 * 1000);
++  const batasWaktu = Date.now() + 5 * 60 * 1000; // Apps Script membatasi ~6 menit per jalan
++  for (let t = mulai; t <= akhir; t = new Date(t.getTime() + 24 * 3600 * 1000)) {
++    if (Date.now() > batasWaktu) {
++      Logger.log('Waktu hampir habis. Jalankan arsipMundur sekali lagi untuk melanjutkan (berkas yang sudah ada dilewati).');
++      return;
++    }
++    const tanggal = Utilities.formatDate(t, ZONA, 'yyyy-MM-dd');
++    DAFTAR_STASIUN.forEach((st) => arsipSatuHari_(st, tanggal, true));
++  }
++  Logger.log('Arsip mundur selesai.');
++}
++
++// ------------------------------------------------------------------------------------------------
++function arsipSatuHari_(stasiun, tanggal, lewatiBilaAda) {
++  const folder = folderTujuan_(stasiun, tanggal.slice(0, 7));
++  const namaBerkas = 'sws_' + stasiun + '_' + tanggal + '.csv';
++  const lama = folder.getFilesByName(namaBerkas);
++  if (lewatiBilaAda && lama.hasNext()) return;
++
++  let url = ALAMAT_SERVER + '/api/data/ekspor?stasiun=' + encodeURIComponent(stasiun) +
++    '&dari=' + tanggal + '&sampai=' + tanggal + '&interval=' + INTERVAL_MENIT + '&format=csv';
++  if (READ_API_KEY) url += '&api_key=' + encodeURIComponent(READ_API_KEY);
++  const resp = UrlFetchApp.fetch(url, { muteHttpExceptions: true, followRedirects: true });
++  if (resp.getResponseCode() !== 200) {
++    Logger.log('Gagal mengambil ' + stasiun + ' ' + tanggal + ': HTTP ' + resp.getResponseCode() + ' ' +
++      resp.getContentText().slice(0, 200));
++    return;
++  }
++  const teks = resp.getContentText();
++  const baris = Utilities.parseCsv(teks);
++  if (baris.length <= 1) {
++    Logger.log('Tidak ada data ' + stasiun + ' pada ' + tanggal + ' (dilewati).');
++    return;
++  }
++  while (lama.hasNext()) lama.next().setTrashed(true); // ganti berkas lama bila dijalankan ulang
++  folder.createFile(namaBerkas, teks, MimeType.CSV);
++  tulisRekap_(stasiun, tanggal, baris);
++  Logger.log('Tersimpan ' + namaBerkas + ' (' + (baris.length - 1) + ' baris).');
++}
++
++function tulisRekap_(stasiun, tanggal, baris) {
++  const kepala = baris[0];
++  const kol = (nama) => kepala.indexOf(nama);
++  const angka = (nama) =>
++    baris.slice(1).map((r) => parseFloat(r[kol(nama)])).filter((v) => !isNaN(v));
++  const rata = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : '');
++  const min = (xs) => (xs.length ? Math.min.apply(null, xs) : '');
++  const maks = (xs) => (xs.length ? Math.max.apply(null, xs) : '');
++  const jumlah = (xs) => (xs.length ? xs.reduce((a, b) => a + b, 0) : '');
++  const bulat = (v, d) => (v === '' ? '' : Math.round(v * Math.pow(10, d)) / Math.pow(10, d));
++
++  const suhu = angka('temp');
++  const statusKol = kol('status');
++  const status = statusKol < 0 ? [] : baris.slice(1).map((r) => r[statusKol]).filter((s) => s);
++  const terburuk = status.indexOf('BAHAYA') >= 0 ? 'BAHAYA' : status.indexOf('WASPADA') >= 0 ? 'WASPADA' :
++    status.length ? 'AMAN' : '';
++  const ph = angka('p_hujan');
++
++  const isi = [
++    tanggal,
++    bulat(min(suhu), 1), bulat(rata(suhu), 1), bulat(maks(suhu), 1),
++    bulat(rata(angka('hum')), 0),
++    bulat(jumlah(angka('rain')), 1),
++    bulat(maks(angka('wind_max')), 1),
++    bulat(rata(angka('press')), 1),
++    bulat(rata(angka('solar')), 0),
++    ph.length ? bulat(maks(ph) * 100, 0) : '',
++    terburuk,
++    baris.length - 1
++  ];
++  const sheet = lembarStasiun_(stasiun);
++  const data = sheet.getDataRange().getValues();
++  for (let i = 1; i < data.length; i++) {
++    const t = data[i][0] instanceof Date ? Utilities.formatDate(data[i][0], ZONA, 'yyyy-MM-dd') : String(data[i][0]);
++    if (t === tanggal) {
++      sheet.getRange(i + 1, 1, 1, isi.length).setValues([isi]);
++      return;
++    }
++  }
++  sheet.appendRow(isi);
++}
++
++function lembarStasiun_(stasiun) {
++  const props = PropertiesService.getScriptProperties();
++  let id = props.getProperty('ID_SHEET_REKAP');
++  let ss = null;
++  if (id) {
++    try {
++      ss = SpreadsheetApp.openById(id);
++    } catch (e) {
++      ss = null;
++    }
++  }
++  if (!ss) {
++    ss = SpreadsheetApp.create(NAMA_SHEET);
++    DriveApp.getFileById(ss.getId()).moveTo(folderUtama_());
++    props.setProperty('ID_SHEET_REKAP', ss.getId());
++  }
++  let sh = ss.getSheetByName(stasiun);
++  if (!sh) {
++    sh = ss.insertSheet(stasiun);
++    sh.appendRow(['Tanggal', 'Suhu min (°C)', 'Suhu rata (°C)', 'Suhu maks (°C)', 'RH rata (%)', 'Hujan total (mm)',
++      'Angin maks (m/s)', 'Tekanan rata (hPa)', 'Radiasi rata (W/m²)', 'Peluang hujan maks (%)',
++      'Status terburuk', 'Jumlah titik data']);
++    sh.setFrozenRows(1);
++    sh.getRange('1:1').setFontWeight('bold');
++    const bawaan = ss.getSheetByName('Sheet1') || ss.getSheetByName('Lembar1');
++    if (bawaan && ss.getSheets().length > 1) ss.deleteSheet(bawaan);
++  }
++  return sh;
++}
++
++function folderUtama_() {
++  return ambilAtauBuat_(DriveApp.getRootFolder(), NAMA_FOLDER);
++}
++
++function folderTujuan_(stasiun, bulan) {
++  return ambilAtauBuat_(ambilAtauBuat_(folderUtama_(), stasiun), bulan);
++}
++
++function ambilAtauBuat_(induk, nama) {
++  const it = induk.getFoldersByName(nama);
++  return it.hasNext() ? it.next() : induk.createFolder(nama);
++}

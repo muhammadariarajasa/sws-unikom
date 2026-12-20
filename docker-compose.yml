@@ -1,0 +1,99 @@
+# ============================================================================
+# Docker Compose untuk Deployment di Coolify (Frontend + Backend + PostgreSQL)
+# UNIKOM Weather Station Dipatiukur (aws-fzzy)
+# ============================================================================
+# Di Coolify:
+# 1. Add Resource -> Git Repository -> Build Pack: Docker Compose
+# 2. Atur Domain (misal https://aws.domainanda.com) HANYA pada service `frontend` (port 80)
+# 3. (Disarankan) Ubah POSTGRES_PASSWORD & JWT_SECRET_KEY di menu Environment Variables Coolify
+# ============================================================================
+
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      TZ: Asia/Jakarta
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ${POSTGRES_DB:-aws_dipatiukur}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-aws_dipatiukur}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: ./aws-backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TZ: Asia/Jakarta
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-postgres}@db:5432/${POSTGRES_DB:-aws_dipatiukur}
+      # WAJIB diisi di Coolify (>= 32 karakter acak). Bila kosong, server memakai kunci acak sementara.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-1440}
+      SENSOR_OFFLINE_TIMEOUT_SECONDS: ${SENSOR_OFFLINE_TIMEOUT_SECONDS:-60}
+      INGEST_API_KEY: ${INGEST_API_KEY:-}          # SANGAT disarankan diisi; isi kunci yang sama di logger/ESP32
+      READ_API_KEY: ${READ_API_KEY:-}              # kosong = data cuaca (riwayat/ekspor/ringkasan) publik
+      STASIUN_UTAMA: ${STASIUN_UTAMA:-wangunsari}  # stasiun yang ditampilkan di beranda (lokasi alat sekarang)
+      TANGGAL_PINDAH_LAPANGAN: ${TANGGAL_PINDAH_LAPANGAN:-}  # mis. 2026-11-15: data sebelum tgl ini = uji lab
+      STASIUN_LAB: ${STASIUN_LAB:-lab-dipatiukur}
+      V17_STASIUN_DEFAULT: ${V17_STASIUN_DEFAULT:-wangunsari}
+      CORS_ORIGINS: ${CORS_ORIGINS:-*}
+      DEFAULT_DEV_PASSWORD: ${DEFAULT_DEV_PASSWORD:-}   # hanya dipakai saat akun 'dev' BELUM ada
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      SMTP_HOST: ${SMTP_HOST:-smtp.gmail.com}
+      SMTP_PORT: ${SMTP_PORT:-465}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_FROM_NAME: ${SMTP_FROM_NAME:-Smart Weather Station UNIKOM}
+    expose:
+      - "8000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:8000/api/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  frontend:
+    build:
+      context: ./aws-dashboard
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE: ""
+    restart: unless-stopped
+    depends_on:
+      backend:
+        condition: service_healthy
+    expose:
+      - "80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  adminer:
+    image: adminer:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      ADMINER_DEFAULT_SERVER: db
+      ADMINER_DESIGN: pepa-linha-dark
+    expose:
+      - "8080"
+
+volumes:
+  postgres_data:
