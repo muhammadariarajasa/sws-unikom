@@ -1,0 +1,2 @@
+Model UJI (dilatih dengan data sintetis) - hanya untuk tests/uji_v17_server.py.
+JANGAN dipakai untuk prakiraan sungguhan. Model asli ada di ../../model_v17/.

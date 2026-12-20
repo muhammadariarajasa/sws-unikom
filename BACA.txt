@@ -1,0 +1,6 @@
+Folder model sistem kecerdasan v1.7 yang dijalankan DI SERVER (v2.4).
+Isi wajib (salin dari folder "hasil" program aws_fuzzy_v1 v1.7 setelah 00_jalankan_semua.py):
+  params_tuned.json   parameter fuzzy + kalibrasi
+  model_ml.json       GBDT peluang hujan 3 jam
+  model_badai.json    GBDT peluang badai/hujan lebat 3 jam
+Setelah melatih ulang (mis. v2 dengan data lapangan), cukup ganti ketiga berkas ini, unggah ke GitHub, lalu Redeploy.

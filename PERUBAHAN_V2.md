@@ -78,6 +78,20 @@ Aturan agregasi:
 - **Label tekanan** kini dibandingkan dengan rata-rata 24 jam stasiun itu sendiri (Turun/Stabil/Naik). Sebelumnya ambangnya tetap untuk ketinggian Dipatiukur, sehingga stasiun dataran tinggi seperti Lembang selalu berlabel "Rendah".
 - **ESP32 yang mengirim tanpa `&stasiun=`** tercatat ke `STASIUN_UTAMA` (bawaan `wangunsari`, lokasi alat sekarang). Batas OFFLINE otomatis 20 menit bila stasiun menerima paket v1.7 (dikirim tiap 10 menit).
 
+### Perubahan v2.4 (sistem kecerdasan v1.7 dijalankan di server)
+
+- Berkas baru `aws-backend/v17_server.py`: terjemahan Python dari `aws_core.h` (fitur 10 menit/1 jam, QC, FIS-1a, GBDT, FIS-1b, Platt, model badai, FIS-0, FIS-2). Diuji setara dengan firmware C++: 1.714 blok data uji, status peringatan identik 100%, fitur berbeda < 0,001. Peluang ML berbeda > 0,01 hanya pada 2,6% blok, karena ESP32 menghitung dengan presisi float32.
+- Tiap menit server membaca data sensor baru stasiun utama, dan tiap blok 10 menit menulis satu baris `v17_logs` (versi `1.7-server`). Saat server dinyalakan, data 31 hari terakhir diputar ulang. Keluaran sejak `TANGGAL_PINDAH_LAPANGAN` (atau 7 hari terakhir) diisi mundur, sehingga tab Peluang Hujan langsung berisi riwayat.
+- Bila ESP32 mengirim paket v1.7 sendiri (`/api/v17/ingest`), paket itu didahulukan: server tidak menulis blok yang sama.
+- Logger lama tanpa data hembusan angin: hembusan diganti kecepatan angin sesaat (taksiran bawah). Penghitung hujan kumulatif diubah menjadi pertambahan; penurunan karena reset diabaikan.
+- Model dibaca dari `aws-backend/model_v17/` (params_tuned.json, model_ml.json, model_badai.json). Bila berkas belum lengkap, mesin menunggu dan mencoba lagi tiap 10 menit; situs tetap berjalan.
+- Status mesin: `GET /api/v17/server`. Matikan dengan `V17_SERVER=0`. Lokasi: `V17_LAT`, `V17_LON`, `V17_ELEVASI_M` (bawaan Wangunsari, 1250 m).
+- Batas OFFLINE logger tetap 60 detik; hanya paket ESP32 v1.7 yang melonggarkannya menjadi 20 menit.
+- **Sensor angin rusak dikenali otomatis.** Bila kecepatan angin 0,0 terus selama ≥ 1 jam siang terik (≥ 300 W/m²), server menandai sensor angin bermasalah. Kartu Angin menampilkan "Tidak ada data / Periksa kabel", panel utama tidak menulis "0 km/jam", dan tab Angin di Riwayat diberi peringatan. Mesin v1.7 tidak memakai angka 0 itu: ET0 memakai 2 m/s (anjuran FAO-56 untuk data angin kosong), dan FIS-0 berjalan tanpa hembusan. Tanda hilang sendiri begitu angin terbaca lagi. Angin 0 di malam hari (tenang) tidak dianggap rusak.
+- Kolom baru `sensor_logs.sensor_ok` menyimpan status tiap sensor per baris (bit 1 suhu/RH/tekanan, 2 angin, 4 arah, 8 hujan, 16 radiasi). Ini untuk menyaring data rusak saat pelatihan ulang model.
+- Riwayat dan ekspor **arah angin** tetap terisi walau kecepatan terbaca 0 (angin tenang atau sensor kecepatan rusak). Arah dirata-rata dari bacaan baling-baling saja. Sebelumnya arah dibuang bila kecepatan < 0,2 m/s, sehingga grafiknya kosong.
+- **Tanggal Hijriah** di bawah tanggal Masehi, dari tabel resmi Kalender Hijriah Indonesia Kemenag (`aws-backend/kalender_hijriah.json`, 11 Nov 2026 – 31 Des 2027). Di luar rentang tabel, atau bila server tidak bisa dihubungi, tanggal Hijriah tidak ditampilkan. Bila Sidang Isbat menetapkan awal Ramadan, Syawal, atau Zulhijah berbeda, ubah baris bulan itu di berkas tersebut lalu Redeploy. Endpoint: `GET /api/hijriah`.
+
 ### Perubahan v2.3 (lokasi alat: Wangunsari)
 
 - Stasiun utama bawaan kini **`wangunsari`** (sebelumnya `dipatiukur`). Data ESP32 yang dikirim tanpa `&stasiun=` tercatat sebagai Wangunsari.

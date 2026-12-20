@@ -47,6 +47,8 @@ services:
       TANGGAL_PINDAH_LAPANGAN: ${TANGGAL_PINDAH_LAPANGAN:-}  # mis. 2026-11-15: data sebelum tgl ini = uji lab
       STASIUN_LAB: ${STASIUN_LAB:-lab-dipatiukur}
       V17_STASIUN_DEFAULT: ${V17_STASIUN_DEFAULT:-wangunsari}
+      V17_SERVER: ${V17_SERVER:-1}                 # 1 = sistem kecerdasan v1.7 dihitung di server bila ESP32 belum v1.7
+      V17_ELEVASI_M: ${V17_ELEVASI_M:-1250}
       CORS_ORIGINS: ${CORS_ORIGINS:-*}
       DEFAULT_DEV_PASSWORD: ${DEFAULT_DEV_PASSWORD:-}   # hanya dipakai saat akun 'dev' BELUM ada
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}

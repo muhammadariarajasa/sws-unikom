@@ -1,0 +1,14 @@
+fastapi==0.165.0
+opentelemetry-api==1.45.3
+uvicorn[standard]>=0.29.0
+sqlalchemy>=2.0.29
+psycopg2-binary>=2.9.9
+pydantic>=2.7.0
+python-dotenv>=1.0.1
+passlib[bcrypt]>=1.7.4
+python-jose[cryptography]>=3.3.0
+pymodbus>=3.6.8
+numpy>=1.26.4
+scikit-fuzzy>=0.4.2
+google-auth>=2.29.0
+requests>=2.31.0

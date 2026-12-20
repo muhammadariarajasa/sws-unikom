@@ -1,0 +1,4 @@
+# URL Backend FastAPI
+# - Saat development lokal (npm run dev), kosongkan atau isi http://localhost:8000
+# - Saat production di Coolify / Docker Compose (Nginx reverse proxy /api -> backend:8000), kosongkan saja
+VITE_API_BASE=

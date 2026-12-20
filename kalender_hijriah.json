@@ -1,0 +1,22 @@
+{
+  "sumber": "Kalender Hijriah Indonesia 2026 & 2027, Ditjen Bimas Islam Kementerian Agama RI",
+  "catatan": "Awal Ramadan, Syawal, dan Zulhijah ditetapkan Sidang Isbat Kemenag. Bila hasil isbat berbeda, ubah baris bulan itu lalu Redeploy. Tanggal di luar rentang tabel tidak ditampilkan.",
+  "berlaku_sampai": "2027-12-31",
+  "awal_bulan": [
+    {"tanggal": "2026-11-11", "bulan": "Jumadilakhir", "tahun": 1448},
+    {"tanggal": "2026-12-10", "bulan": "Rajab", "tahun": 1448},
+    {"tanggal": "2027-01-09", "bulan": "Syakban", "tahun": 1448},
+    {"tanggal": "2027-02-08", "bulan": "Ramadan", "tahun": 1448},
+    {"tanggal": "2027-03-10", "bulan": "Syawal", "tahun": 1448},
+    {"tanggal": "2027-04-08", "bulan": "Zulkaidah", "tahun": 1448},
+    {"tanggal": "2027-05-08", "bulan": "Zulhijah", "tahun": 1448},
+    {"tanggal": "2027-06-06", "bulan": "Muharam", "tahun": 1449},
+    {"tanggal": "2027-07-06", "bulan": "Safar", "tahun": 1449},
+    {"tanggal": "2027-08-04", "bulan": "Rabiulawal", "tahun": 1449},
+    {"tanggal": "2027-09-02", "bulan": "Rabiulakhir", "tahun": 1449},
+    {"tanggal": "2027-10-02", "bulan": "Jumadilawal", "tahun": 1449},
+    {"tanggal": "2027-10-31", "bulan": "Jumadilakhir", "tahun": 1449},
+    {"tanggal": "2027-11-30", "bulan": "Rajab", "tahun": 1449},
+    {"tanggal": "2027-12-29", "bulan": "Syakban", "tahun": 1449}
+  ]
+}
